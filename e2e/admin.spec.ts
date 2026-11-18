@@ -132,9 +132,35 @@ test.describe('Użytkownik', () => {
     await page.goto('/');
     const nav = page.getByRole('navigation', { name: 'Nawigacja główna' });
     await expect(nav.getByRole('link')).toHaveText(['Pulpit', 'Mój sprzęt', 'Skanuj', 'Zgłoszenia']);
-    await expect(page.getByText('Twoja rola w systemie: Użytkownik.')).toBeVisible();
+    // Pulpit Użytkownika: wyłącznie własne sprawy, żadnych statystyk ewidencji.
+    await expect(page.getByRole('heading', { name: 'Moje zgłoszenia' })).toBeVisible();
+    await expect(page.getByText('Sprzęt w ewidencji')).toHaveCount(0);
 
     await page.goto('/admin');
     await expect(page.getByRole('heading', { name: 'Brak uprawnień' })).toBeVisible();
+  });
+});
+
+test.describe('Pulpit', () => {
+  test('Admin: kafelki ewidencji prowadzą do przefiltrowanej listy', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: authFile('admin') });
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Wartość sprzętu według działu' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ostatnie zdarzenia' })).toBeVisible();
+    await page.getByRole('link', { name: /^Wolny/ }).click();
+    await expect(page).toHaveURL(/\/sprzet\?status=IN_STOCK$/);
+    await context.close();
+  });
+
+  test('Technik: zgłoszenia, sesje i odbiory zamiast wartości sprzętu', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: authFile('technician') });
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: /^Nowe zgłoszenia/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Niepotwierdzone odbiory/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Otwarte inwentaryzacje' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Wartość sprzętu według działu' })).toHaveCount(0);
+    await context.close();
   });
 });

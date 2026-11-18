@@ -25,6 +25,10 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
     select: { firstName: true, lastName: true },
   });
 
+  const items = navigationFor(actor.role);
+  // Pełna nawigacja Admina nie mieści się obok podpisu: zostaje sam przycisk wylogowania.
+  const dense = items.length > 7;
+
   return (
     <>
       <header className="border-b border-mist bg-canvas">
@@ -32,11 +36,11 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           <span className="font-heading text-xl tracking-[-0.02em] text-graphite">
             Ewidencja sprzętu
           </span>
-          <div className="hidden lg:block lg:flex-1">
-            <NavLinks items={navigationFor(actor.role)} />
+          <div className="hidden min-w-0 lg:block lg:flex-1">
+            <NavLinks items={items} dense={dense} />
           </div>
-          <div className="ml-auto flex items-center gap-4 text-sm">
-            <span className="text-right leading-tight">
+          <div className="ml-auto flex shrink-0 items-center gap-4 text-sm">
+            <span className={`text-right leading-tight ${dense ? 'lg:sr-only' : ''}`}>
               <span className="block font-medium text-graphite">
                 {user.firstName} {user.lastName}
               </span>
@@ -45,6 +49,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
             {/* Trasy /auth/* obsługuje proxy, dlatego zwykły odnośnik, nie <Link>. */}
             <a
               href="/auth/logout"
+              title={`${user.firstName} ${user.lastName} (${ROLE_LABELS[actor.role]})`}
               className="flex h-10 items-center rounded-[20px] border border-graphite px-5 font-heading text-[15px] tracking-[-0.02em] text-graphite hover:bg-ash"
             >
               Wyloguj
