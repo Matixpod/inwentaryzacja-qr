@@ -6,8 +6,12 @@ import { ROLES, authFile, credentials } from './roles';
 for (const role of ROLES) {
   setup(`logowanie: ${role}`, async ({ page }) => {
     const { email, password } = credentials(role);
+    // Dane logowania wpisujemy wyłącznie na stronie naszego tenanta Auth0 (dokładny host, https).
+    const onTenant = (url: URL) =>
+      url.protocol === 'https:' && url.hostname === process.env.AUTH0_DOMAIN;
+
     await page.goto('/');
-    await page.waitForURL(/auth0\.com/);
+    await page.waitForURL(onTenant);
 
     await page.locator('input[name="username"], input[name="email"]').first().fill(email);
     const passwordInput = page.locator('input[name="password"]');
@@ -15,6 +19,7 @@ for (const role of ROLES) {
       // Wariant strony logowania, w którym hasło jest na drugim ekranie.
       await page.locator('button[type="submit"][data-action-button-primary="true"]').click();
     }
+    expect(onTenant(new URL(page.url()))).toBe(true);
     await passwordInput.fill(password);
     await page.locator('button[type="submit"][data-action-button-primary="true"]').click();
 
