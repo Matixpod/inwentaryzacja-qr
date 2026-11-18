@@ -9,9 +9,11 @@ import { withDbErrors } from './db-errors';
 
 // Administracja użytkownikami (projekt systemu, §15.3). Wszystko tylko dla Admina.
 //
-// Kolejność w każdej operacji: zmiana w bazie → wywołanie Auth0 → zatwierdzenie.
-// Auth0 jest wołane przed końcem transakcji, więc jego błąd wycofuje zmianę
-// i baza nigdy nie twierdzi czegoś, czego Auth0 nie wykonało.
+// Operacje nadające lub zmieniające dostęp (zaproszenie, zmiana roli, reaktywacja):
+// zmiana w bazie → wywołanie Auth0 → zatwierdzenie. Błąd Auth0 wycofuje zmianę,
+// więc baza nie twierdzi czegoś, czego Auth0 nie wykonało.
+// Odebranie dostępu (dezaktywacja) działa odwrotnie: najpierw zatwierdzenie
+// w bazie, potem Auth0 — awaria usługi zewnętrznej nie może zostawić dostępu.
 
 /** Transakcje z wywołaniem Auth0 potrzebują więcej niż domyślne 5 s. */
 const TX_OPTIONS = { timeout: 20_000, maxWait: 5_000 };
@@ -154,13 +156,27 @@ export async function changeRole(actor: Actor, id: string, role: Role): Promise<
   }, TX_OPTIONS);
 }
 
-/** Dezaktywacja zamiast usuwania; zablokowana, dopóki osoba ma przypisany sprzęt. */
-export async function deactivateUser(actor: Actor, id: string): Promise<User> {
+export type DeactivationResult = {
+  user: User;
+  /** `false`: dostęp odebrano lokalnie, ale blokada konta w Auth0 się nie powiodła. */
+  blockedInAuth0: boolean;
+};
+
+/**
+ * Dezaktywacja zamiast usuwania; zablokowana, dopóki osoba ma przypisany sprzęt.
+ *
+ * Odebranie dostępu nie może zależeć od usługi zewnętrznej: zmiana w bazie
+ * jest zatwierdzana najpierw i to ona odcina dostęp (autoryzacja czyta
+ * `isActive` przy każdym żądaniu). Blokada w Auth0 następuje potem; jej
+ * niepowodzenie nie cofa dezaktywacji, a ponowne wywołanie ją ponawia.
+ */
+export async function deactivateUser(actor: Actor, id: string): Promise<DeactivationResult> {
   requireRole(actor, 'ADMIN');
   if (id === actor.id) throw new DomainError('FORBIDDEN', 'Nie można dezaktywować własnego konta');
-  return prisma.$transaction(async (tx) => {
+
+  const user = await prisma.$transaction(async (tx) => {
     const current = await findUser(tx, id);
-    if (!current.isActive) throw new DomainError('VALIDATION', 'Konto jest już nieaktywne');
+    if (!current.isActive) return current; // ponowienie samej blokady w Auth0
     const held = await tx.equipment.count({ where: { holderId: id } });
     if (held > 0) {
       throw new DomainError(
@@ -168,17 +184,22 @@ export async function deactivateUser(actor: Actor, id: string): Promise<User> {
         `Nie można dezaktywować: osoba ma przypisany sprzęt (${held} szt.). Najpierw przyjmij zwrot.`,
       );
     }
-    const user = await tx.user.update({ where: { id }, data: { isActive: false } });
+    const updated = await tx.user.update({ where: { id }, data: { isActive: false } });
     await recordEvent(tx, {
       actorId: actor.id, type: 'USER_DEACTIVATED', entityType: 'USER', entityId: id,
       before: { isActive: true }, after: { isActive: false },
     });
-    if (current.auth0Id) {
-      const auth0Id = current.auth0Id;
-      await callIdentity((identity) => identity.block(auth0Id));
-    }
-    return user;
-  }, TX_OPTIONS);
+    return updated;
+  });
+
+  if (!user.auth0Id) return { user, blockedInAuth0: true };
+  const auth0Id = user.auth0Id;
+  try {
+    await callIdentity((identity) => identity.block(auth0Id));
+    return { user, blockedInAuth0: true };
+  } catch {
+    return { user, blockedInAuth0: false };
+  }
 }
 
 export async function reactivateUser(actor: Actor, id: string): Promise<User> {

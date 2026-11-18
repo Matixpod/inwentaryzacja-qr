@@ -45,10 +45,24 @@ export async function updateUserAction(id: string, values: Record<string, string
   );
 }
 
-export async function setUserActiveAction(id: string, active: boolean) {
-  return done(
-    await runAction((a) =>
-      active ? users.reactivateUser(a, parse(idSchema, id)) : users.deactivateUser(a, parse(idSchema, id)),
-    ),
-  );
+/** `warning`: operacja się powiodła, ale wymaga uwagi administratora. */
+export async function setUserActiveAction(
+  id: string,
+  active: boolean,
+): Promise<Result<{ warning: string | null }>> {
+  const result = await runAction(async (a) => {
+    const userId = parse(idSchema, id);
+    if (active) {
+      await users.reactivateUser(a, userId);
+      return { warning: null };
+    }
+    const { blockedInAuth0 } = await users.deactivateUser(a, userId);
+    return {
+      warning: blockedInAuth0
+        ? null
+        : 'Konto nie ma już dostępu do systemu, ale nie udało się zablokować go w usłudze logowania. Zablokuj je ręcznie w panelu Auth0.',
+    };
+  });
+  if (result.ok) revalidatePath('/admin', 'layout');
+  return result;
 }

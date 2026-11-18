@@ -137,7 +137,8 @@ describe('deactivateUser / reactivateUser', () => {
   it('dezaktywacja blokuje w Auth0 i zapisuje historię', async () => {
     const user = await inviteUser(admin, anna());
     fake.calls = [];
-    await deactivateUser(admin, user.id);
+    const result = await deactivateUser(admin, user.id);
+    expect(result.blockedInAuth0).toBe(true);
     expect(fake.calls).toEqual([['block', 'auth0|fake-1']]);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).isActive).toBe(false);
     expect(await prisma.auditEvent.count({ where: { type: 'USER_DEACTIVATED', entityId: user.id } })).toBe(1);
@@ -157,11 +158,38 @@ describe('deactivateUser / reactivateUser', () => {
     expect(await prisma.auditEvent.count({ where: { type: 'USER_REACTIVATED' } })).toBe(1);
   });
 
-  it('ponowna dezaktywacja lub reaktywacja aktywnego konta → VALIDATION', async () => {
+  it('reaktywacja aktywnego konta → VALIDATION', async () => {
     const user = await inviteUser(admin, anna());
     await expect(reactivateUser(admin, user.id)).rejects.toMatchObject(code('VALIDATION'));
+  });
+
+  it('awaria Auth0 nie cofa odebrania dostępu: konto jest nieaktywne, wynik zgłasza brak blokady', async () => {
+    const user = await inviteUser(admin, anna());
+    fake.failWith = new Error('Auth0 niedostępne');
+    const result = await deactivateUser(admin, user.id);
+    expect(result.blockedInAuth0).toBe(false);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).isActive).toBe(false);
+    expect(await prisma.auditEvent.count({ where: { type: 'USER_DEACTIVATED', entityId: user.id } })).toBe(1);
+  });
+
+  it('ponowna dezaktywacja ponawia blokadę w Auth0 bez drugiego wpisu w historii', async () => {
+    const user = await inviteUser(admin, anna());
+    fake.failWith = new Error('Auth0 niedostępne');
     await deactivateUser(admin, user.id);
-    await expect(deactivateUser(admin, user.id)).rejects.toMatchObject(code('VALIDATION'));
+    fake.failWith = null;
+    fake.calls = [];
+    const result = await deactivateUser(admin, user.id);
+    expect(result.blockedInAuth0).toBe(true);
+    expect(fake.calls).toEqual([['block', 'auth0|fake-1']]);
+    expect(await prisma.auditEvent.count({ where: { type: 'USER_DEACTIVATED', entityId: user.id } })).toBe(1);
+  });
+
+  it('awaria Auth0 przy reaktywacji wycofuje przywrócenie dostępu', async () => {
+    const user = await inviteUser(admin, anna());
+    await deactivateUser(admin, user.id);
+    fake.failWith = new Error('Auth0 niedostępne');
+    await expect(reactivateUser(admin, user.id)).rejects.toMatchObject(code('EXTERNAL'));
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).isActive).toBe(false);
   });
 
   it('profil bez konta Auth0 dezaktywuje się bez wywołania Auth0', async () => {

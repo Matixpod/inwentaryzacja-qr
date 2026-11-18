@@ -21,7 +21,7 @@ type Props = {
   roleLabels: Record<string, string>;
   inviteAction: (values: Values) => Promise<Result<null>>;
   updateAction: (id: string, values: Values) => Promise<Result<null>>;
-  setActiveAction: (id: string, active: boolean) => Promise<Result<null>>;
+  setActiveAction: (id: string, active: boolean) => Promise<Result<{ warning: string | null }>>;
 };
 
 type Mode =
@@ -66,7 +66,11 @@ export function UsersTable(props: Props) {
           : mode.kind === 'edit'
             ? await props.updateAction(mode.user.id, values)
             : await props.setActiveAction(mode.user.id, !mode.user.isActive);
-      if (result.ok) {
+      const warning = result.ok && result.data && 'warning' in result.data ? result.data.warning : null;
+      if (result.ok && warning) {
+        toast.warning(warning, { duration: 15000 });
+        setMode(null);
+      } else if (result.ok) {
         toast.success(
           mode.kind === 'invite'
             ? 'Zaproszenie wysłane'
