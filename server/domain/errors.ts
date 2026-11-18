@@ -9,7 +9,8 @@ export type ErrorCode =
   | 'LOCKED_BY_SESSION' // sprzęt objęty otwartą sesją inwentaryzacyjną
   | 'CONFLICT' // duplikat albo przegrana równoległa operacja
   | 'VALIDATION' // niepoprawne dane wejściowe
-  | 'IN_USE'; // nie można usunąć: obiekt jest używany
+  | 'IN_USE' // nie można usunąć: obiekt jest używany
+  | 'EXTERNAL'; // usługa zewnętrzna (Auth0) nie wykonała operacji
 
 export class DomainError extends Error {
   constructor(
