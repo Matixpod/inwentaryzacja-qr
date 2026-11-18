@@ -92,3 +92,40 @@ describe('dane systemowe', () => {
     expect(rows).toHaveLength(1);
   });
 });
+
+describe('integralność (ograniczenia w bazie)', () => {
+  it('nie pozwala usunąć użytkownika, który jest aktorem zdarzenia w historii', async () => {
+    const user = await makeUser();
+    await prisma.auditEvent.create({
+      data: { actorId: user.id, type: 'CREATE', entityType: 'EQUIPMENT', entityId: 'x' },
+    });
+    await expect(prisma.user.delete({ where: { id: user.id } })).rejects.toThrow(
+      /AuditEvent_actorId_fkey/,
+    );
+    expect((await prisma.auditEvent.findFirstOrThrow()).actorId).toBe(user.id);
+  });
+
+  it('nie pozwala na drugie pomieszczenie systemowe tego samego rodzaju', async () => {
+    await expect(
+      prisma.room.create({ data: { name: 'Magazyn 2', kind: 'WAREHOUSE', qrCode: 'AAAAAA2' } }),
+    ).rejects.toMatchObject({ code: 'P2002' });
+  });
+
+  it('zwykłe pomieszczenie musi mieć budynek', async () => {
+    await expect(
+      prisma.room.create({ data: { name: 'Bez budynku', qrCode: 'AAAAAA3' } }),
+    ).rejects.toThrow(/room_standard_has_building/);
+  });
+
+  it('kod QR jest unikalny łącznie dla sprzętu i pomieszczeń', async () => {
+    const equipment = await makeEquipment();
+    const building = await prisma.building.create({ data: { name: 'A' } });
+    await expect(
+      prisma.room.create({
+        data: { name: '1.01', buildingId: building.id, qrCode: equipment.qrCode },
+      }),
+    ).rejects.toMatchObject({ code: 'P2002' });
+    // Trigger zgłasza naruszenie unikalności, więc Prisma mapuje je na P2002.
+    await expect(makeEquipment({ qrCode: 'MAGAZYN' })).rejects.toMatchObject({ code: 'P2002' });
+  });
+});

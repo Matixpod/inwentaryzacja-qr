@@ -183,6 +183,7 @@ model Room {
   ticketsPrev   Ticket[]       @relation("TicketPrevRoom")
 
   @@unique([buildingId, name])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "room_name_trgm")
 }
 
 model Department {
@@ -233,6 +234,8 @@ model User {
   resolutions       Resolution[]
   imports           Import[]
   auditEvents       AuditEvent[]
+
+  @@index([lastName(ops: raw("gin_trgm_ops"))], type: Gin, map: "user_last_name_trgm")
 }
 
 // --------------------------------------------------------------- sprzęt
@@ -267,6 +270,10 @@ model Equipment {
   @@index([holderId])
   @@index([status])
   @@index([categoryId])
+  // Indeksy trigramowe (pg_trgm) tworzy ręczny SQL migracji; deklaracja zapobiega ich usunięciu przez kolejne migracje.
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "equipment_name_trgm")
+  @@index([inventoryNumber(ops: raw("gin_trgm_ops"))], type: Gin, map: "equipment_inventory_number_trgm")
+  @@index([serialNumber(ops: raw("gin_trgm_ops"))], type: Gin, map: "equipment_serial_number_trgm")
 }
 
 // Przypisanie jako osobny rekord: pełna historia posiadaczy (endedAt = null: trwa).
@@ -479,7 +486,8 @@ model AuditEvent {
   after      Json?
   context    Json?
 
-  actor User? @relation(fields: [actorId], references: [id])
+  // Restrict: użytkowników się dezaktywuje, nie usuwa; wpis nie może stracić autora.
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([entityType, entityId])
   @@index([actorId])
