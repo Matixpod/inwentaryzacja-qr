@@ -219,3 +219,119 @@ test.describe.serial('inwentaryzacja', () => {
     await context.close();
   });
 });
+
+// Sesja działu: osoba z zewnątrz w zespole i potwierdzenie zdalne sprzętu poza siedzibą.
+// Zaproszenia Auth0 nie wysyłamy z testów: formularz osoby z zewnątrz sprawdzamy do walidacji.
+test.describe.serial('sesja działu i potwierdzenie zdalne', () => {
+  const deptName = `Dział E2E ZD ${stamp}`;
+  const sessionDept = `Sesja E2E ZD ${stamp}`;
+  const serial = `SN-${stamp}-7KQ2`;
+  let laptopId = '';
+  let laptopCode = '';
+  let sessionId = '';
+  let previousDepartment: string | null = null;
+  let userDbId = '';
+
+  test.beforeAll(async () => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: process.env.E2E_USER_EMAIL! } });
+    const tech = await prisma.user.findUniqueOrThrow({ where: { email: process.env.E2E_TECHNICIAN_EMAIL! } });
+    userDbId = user.id;
+    previousDepartment = user.departmentId;
+    const department = await prisma.department.create({ data: { name: deptName } });
+    await prisma.user.update({ where: { id: user.id }, data: { departmentId: department.id } });
+    const category = await prisma.category.create({ data: { name: `Kategoria E2E ZD ${stamp}`, mobility: 'MOBILE' } });
+    const laptop = await prisma.equipment.create({
+      data: {
+        inventoryNumber: `E2E/INW/${stamp}/ZD`, name: 'Laptop E2E zdalny', categoryId: category.id, serialNumber: serial,
+        roomId: 'room_offsite', status: 'ASSIGNED', holderId: user.id, qrCode: code('R'),
+      },
+    });
+    laptopId = laptop.id;
+    laptopCode = laptop.qrCode;
+    await prisma.assignment.create({
+      data: {
+        equipmentId: laptop.id, userId: user.id, conditionOut: 'ok', offsite: true,
+        protocolNumber: `E2E/ZD/${stamp}`, issuedById: tech.id, confirmation: 'CONFIRMED', confirmedAt: new Date(),
+      },
+    });
+    const session = await prisma.inventorySession.create({
+      data: {
+        name: sessionDept, scope: 'DEPARTMENT', departmentId: department.id, createdById: tech.id,
+        members: { create: { userId: tech.id } },
+        expected: { create: { equipmentId: laptop.id, expectedRoomId: 'room_offsite', holderId: user.id, optional: false } },
+      },
+    });
+    sessionId = session.id;
+  });
+
+  test.afterAll(async () => {
+    const session = { name: { startsWith: 'Sesja E2E ZD ' } };
+    await prisma.scan.deleteMany({ where: { session } });
+    await prisma.expectedItem.deleteMany({ where: { session } });
+    await prisma.sessionMember.deleteMany({ where: { session } });
+    await prisma.inventorySession.deleteMany({ where: session });
+    await prisma.assignment.deleteMany({ where: { equipmentId: laptopId } });
+    await prisma.equipment.deleteMany({ where: { id: laptopId } });
+    await prisma.user.update({ where: { id: userDbId }, data: { departmentId: previousDepartment } });
+    await prisma.department.deleteMany({ where: { name: { startsWith: 'Dział E2E ZD' } } });
+    await prisma.category.deleteMany({ where: { name: { startsWith: 'Kategoria E2E ZD' } } });
+  });
+
+  test('Technik nie widzi zgód; formularz osoby z zewnątrz pilnuje danych', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: authFile('technician') });
+    const page = await context.newPage();
+    await page.goto(`/inwentaryzacja/${sessionId}`);
+    await expect(page.getByRole('heading', { name: sessionDept })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Sprzęt poza siedzibą' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Dodaj osobę z zewnątrz' }).click();
+    await page.getByLabel('Imię').fill('Jan');
+    await page.getByLabel('Nazwisko').fill('Audytor');
+    // Adres istniejącego pracownika z zespołu: bez zaproszenia, od razu informacja o konflikcie.
+    await page.getByLabel('Adres e-mail').fill(process.env.E2E_TECHNICIAN_EMAIL!);
+    await page.getByRole('button', { name: 'Zaproś i dodaj' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'już w zespole spisowym' })).toBeVisible();
+    await context.close();
+  });
+
+  test('Admin zezwala na potwierdzenie zdalne', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: authFile('admin') });
+    const page = await context.newPage();
+    await page.goto(`/inwentaryzacja/${sessionId}`);
+    const offsite = page.getByRole('region', { name: 'Sprzęt poza siedzibą' });
+    await expect(offsite).toContainText('Laptop E2E zdalny');
+    await offsite.getByLabel('Uzasadnienie zgody: Laptop E2E zdalny').fill('praca z innego miasta');
+    await offsite.getByRole('button', { name: 'Zezwól na potwierdzenie zdalne' }).click();
+    await expect(offsite).toContainText('Zgoda przyznana: czeka na potwierdzenie posiadacza.');
+    await context.close();
+  });
+
+  test('posiadacz potwierdza zdalnie: zła końcówka zmniejsza liczbę prób, dobra zalicza pozycję', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: authFile('user'), viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.goto('/moj-sprzet');
+    await page.getByRole('link', { name: /Potwierdź posiadanie/ }).click();
+    await expect(page.getByRole('heading', { name: 'Potwierdź posiadanie' })).toBeVisible();
+    await expect(page.getByText('Pozostało prób: 5')).toBeVisible();
+
+    await page.getByLabel(/Przepisz kod/).fill(laptopCode);
+    await page.getByLabel(/4 ostatnie znaki/).fill('0000');
+    await page.getByRole('button', { name: 'Potwierdź posiadanie' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Pozostało prób: 4' })).toBeVisible();
+
+    await page.getByLabel(/4 ostatnie znaki/).fill('7kq-2');
+    await page.getByRole('button', { name: 'Potwierdź posiadanie' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Potwierdzono posiadanie sprzętu' })).toBeVisible();
+
+    await page.goto('/moj-sprzet');
+    await expect(page.getByRole('link', { name: /Potwierdź posiadanie/ })).toHaveCount(0);
+    await context.close();
+
+    const staff = await browser.newContext({ storageState: authFile('technician') });
+    const view = await staff.newPage();
+    await view.goto(`/inwentaryzacja/${sessionId}`);
+    await expect(view.getByRole('region', { name: 'Postęp ogólny' })).toContainText('1 / 1');
+    await expect(view.locator('section', { hasText: 'Potwierdzenia zdalne' })).toContainText('potwierdzone');
+    await staff.close();
+  });
+});

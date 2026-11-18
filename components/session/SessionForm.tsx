@@ -132,6 +132,7 @@ export function SessionForm({ options, initialRoomId, action }: Props) {
           <legend className="text-sm font-medium">Zespół spisowy ({values.memberIds.length})</legend>
           <p className="text-[13px] text-slate">
             Osoby z zespołu skanują sprzęt w tej sesji, niezależnie od swojej roli. Nikt nie potwierdzi własnego sprzętu.
+            Osobę z zewnątrz (audytora, firmę spisową) dodasz po założeniu sesji, w jej widoku.
           </p>
           <Input
             aria-label="Szukaj osoby" placeholder="Szukaj osoby" value={personFilter}

@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { AddExternalMember } from '@/components/session/AddExternalMember';
 import { AddMember } from '@/components/session/AddMember';
+import { RemoteGrants } from '@/components/session/RemoteGrants';
 import { CloseSession } from '@/components/session/CloseSession';
 import { SessionLive } from '@/components/session/SessionLive';
 import { buttonVariants } from '@/components/ui/button';
@@ -10,8 +12,9 @@ import { formatDateTime } from '@/lib/format';
 import { getActor } from '@/server/auth/actor';
 import { DomainError } from '@/server/domain/errors';
 import { getSessionOverview, getSessionProgress } from '@/server/services/session-progress';
+import { listRemoteCandidates } from '@/server/services/remote';
 import { getSessionFormOptions } from '@/server/services/sessions';
-import { addMemberAction, closeSessionAction } from '../actions';
+import { addExternalMemberAction, addMemberAction, closeSessionAction, grantRemoteAction } from '../actions';
 
 export const metadata: Metadata = { title: 'Sesja inwentaryzacyjna' };
 
@@ -34,6 +37,10 @@ export default async function SessionPage({ params }: PageProps<'/inwentaryzacja
     overview.staff && open
       ? (await getSessionFormOptions(actor)).people.filter((p) => !overview.members.some((m) => m.userId === p.id))
       : [];
+
+  // Zgody na potwierdzenie zdalne: tylko Admin, tylko otwarta sesja działu (§9.5).
+  const remote =
+    actor.role === 'ADMIN' && open && overview.scope === 'DEPARTMENT' ? await listRemoteCandidates(actor, id) : [];
 
   return (
     <>
@@ -90,7 +97,10 @@ export default async function SessionPage({ params }: PageProps<'/inwentaryzacja
           ))}
         </ul>
         {overview.staff && open && <AddMember people={candidates} action={addMemberAction.bind(null, overview.id)} />}
+        {overview.staff && open && <AddExternalMember action={addExternalMemberAction.bind(null, overview.id)} />}
       </section>
+
+      {remote.length > 0 && <RemoteGrants items={remote} action={grantRemoteAction.bind(null, overview.id)} />}
     </>
   );
 }

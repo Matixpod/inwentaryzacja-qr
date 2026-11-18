@@ -7,6 +7,7 @@ import { requireRole } from '@/server/auth/guards';
 import { prisma } from '@/server/db';
 import { allowedActions } from '@/server/domain/equipment-actions';
 import { DomainError } from '@/server/domain/errors';
+import { COUNTED_RESULTS } from '@/server/domain/scan-classify';
 
 // „Mój sprzęt” (§8.2, §10.2): sprzęt zalogowanej osoby, jej zadania
 // i potwierdzenie odbioru. Wszystko jest ograniczone do własnych danych:
@@ -150,6 +151,18 @@ export async function getMyTasks(actor: Actor): Promise<MyTask[]> {
       orderBy: { createdAt: 'asc' },
     }),
   ]);
+  // Zgoda zostaje do zamknięcia sesji, ale po udanym potwierdzeniu zadania już nie ma.
+  const confirmed = remote.length
+    ? await prisma.scan.findMany({
+        where: {
+          undone: false, result: { in: COUNTED_RESULTS },
+          OR: remote.map((r) => ({ sessionId: r.sessionId, equipmentId: r.equipmentId })),
+        },
+        select: { sessionId: true, equipmentId: true },
+      })
+    : [];
+  const done = new Set(confirmed.map((s) => `${s.sessionId}:${s.equipmentId}`));
+
   return [
     ...assignments.map((a): MyTask => ({
       kind: 'CONFIRM_RECEIPT',
@@ -159,7 +172,7 @@ export async function getMyTasks(actor: Actor): Promise<MyTask[]> {
       inventoryNumber: a.equipment.inventoryNumber,
       protocolNumber: a.protocolNumber,
     })),
-    ...remote.map((r): MyTask => ({
+    ...remote.filter((r) => !done.has(`${r.sessionId}:${r.equipmentId}`)).map((r): MyTask => ({
       kind: 'REMOTE_CONFIRM',
       sessionId: r.sessionId,
       equipmentId: r.equipmentId,

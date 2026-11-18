@@ -7,6 +7,8 @@ import { DomainError } from '@/server/domain/errors';
 import { resolveSessionRoom, scanInSession, undoScan, type ScanFeedback } from '@/server/services/scanning';
 import { addMember, closeSession, createSession } from '@/server/services/sessions';
 import { resolveDiscrepancy } from '@/server/services/discrepancies';
+import { addExternalMember } from '@/server/services/external';
+import { confirmRemotely, grantRemoteException } from '@/server/services/remote';
 
 const id = z.string().min(1).max(64);
 const ids = z.array(id).max(500);
@@ -131,5 +133,60 @@ export async function resolveDiscrepancyAction(
     refresh();
     revalidatePath('/zgloszenia', 'layout');
   }
+  return result;
+}
+
+// ------------------------------------- osoby z zewnątrz i potwierdzenie zdalne
+
+const externalSchema = z.object({
+  firstName: z.string().max(200),
+  lastName: z.string().max(200),
+  email: z.string().max(300),
+  company: z.string().max(200).optional(),
+});
+
+export async function addExternalMemberAction(
+  sessionId: string,
+  values: { firstName: string; lastName: string; email: string; company?: string },
+): Promise<Result<{ name: string }>> {
+  const result = await runAction(async (actor) => {
+    const parsedId = id.safeParse(sessionId);
+    const parsed = externalSchema.safeParse(values);
+    if (!parsedId.success || !parsed.success) throw new DomainError('VALIDATION', 'Niepoprawne dane formularza');
+    const user = await addExternalMember(actor, parsedId.data, parsed.data);
+    return { name: `${user.firstName} ${user.lastName}` };
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function grantRemoteAction(sessionId: string, equipmentId: string, reason: string): Promise<Result<null>> {
+  const result = await runAction(async (actor) => {
+    const parsed = z.tuple([id, id, z.string().max(1000)]).safeParse([sessionId, equipmentId, reason]);
+    if (!parsed.success) throw new DomainError('VALIDATION', 'Niepoprawne dane formularza');
+    await grantRemoteException(actor, { sessionId: parsed.data[0], equipmentId: parsed.data[1], reason: parsed.data[2] });
+    return null;
+  });
+  if (result.ok) {
+    refresh();
+    revalidatePath('/moj-sprzet', 'layout');
+  }
+  return result;
+}
+
+export async function confirmRemotelyAction(
+  sessionId: string,
+  values: { rawText: string; serialSuffix: string },
+): Promise<Result<{ equipmentName: string }>> {
+  const result = await runAction(async (actor) => {
+    const parsedId = id.safeParse(sessionId);
+    const parsed = z.object({ rawText: z.string().max(5000), serialSuffix: z.string().max(50) }).safeParse(values);
+    if (!parsedId.success || !parsed.success) throw new DomainError('VALIDATION', 'Niepoprawne dane formularza');
+    const feedback = await confirmRemotely(actor, { sessionId: parsedId.data, ...parsed.data });
+    return { equipmentName: feedback.equipment?.name ?? '' };
+  });
+  // Także po błędnej próbie: licznik pozostałych prób na stronie musi się odświeżyć.
+  revalidatePath('/moj-sprzet', 'layout');
+  revalidatePath('/');
   return result;
 }

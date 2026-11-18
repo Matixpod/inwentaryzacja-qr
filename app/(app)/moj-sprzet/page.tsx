@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { TaskLinks } from '@/components/dashboard/Panels';
 import { StatusBadge } from '@/components/equipment/StatusBadge';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ReceiptTask } from '@/components/my-equipment/ReceiptTask';
@@ -29,7 +30,7 @@ export default async function MyEquipmentPage() {
     <>
       <PageHeader title="Mój sprzęt" description="Sprzęt, za który odpowiadasz." />
 
-      {receipts.length > 0 && (
+      {tasks.length > 0 && (
         <div className="mb-6 grid gap-3">
           <h2 className="text-base font-semibold">Do zrobienia</h2>
           {receipts.map((t) => (
@@ -42,6 +43,8 @@ export default async function MyEquipmentPage() {
               reportDiscrepancy={reportDiscrepancyAction.bind(null, t.assignmentId)}
             />
           ))}
+          {/* Potwierdzenie zdalne i udział w inwentaryzacji prowadzą na własne ekrany. */}
+          <TaskLinks tasks={tasks} />
         </div>
       )}
 
