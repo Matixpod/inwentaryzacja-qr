@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { prisma } from '@/server/db';
+import { resetDb } from '@/tests/helpers/db';
+import { makeEquipment, makeUser } from '@/tests/helpers/factories';
+
+beforeEach(resetDb);
+
+describe('AuditEvent', () => {
+  it('blokuje UPDATE i DELETE w AuditEvent', async () => {
+    const e = await prisma.auditEvent.create({
+      data: { type: 'CREATE', entityType: 'EQUIPMENT', entityId: 'x' },
+    });
+    await expect(
+      prisma.auditEvent.update({ where: { id: e.id }, data: { entityId: 'y' } }),
+    ).rejects.toThrow(/tylko do odczytu/);
+    await expect(prisma.auditEvent.delete({ where: { id: e.id } })).rejects.toThrow(
+      /tylko do odczytu/,
+    );
+    expect(await prisma.auditEvent.count()).toBe(1);
+  });
+
+  it('blokuje TRUNCATE w AuditEvent', async () => {
+    await prisma.auditEvent.create({
+      data: { type: 'CREATE', entityType: 'EQUIPMENT', entityId: 'x' },
+    });
+    await expect(prisma.$executeRawUnsafe('TRUNCATE "AuditEvent"')).rejects.toThrow(
+      /tylko do odczytu/,
+    );
+    expect(await prisma.auditEvent.count()).toBe(1);
+  });
+});
+
+describe('indeksy częściowe', () => {
+  it('pozwala na jedno otwarte zgłoszenie na sprzęt', async () => {
+    const reporter = await makeUser();
+    const equipment = await makeEquipment();
+    const ticket = (number: string) =>
+      prisma.ticket.create({
+        data: {
+          number,
+          equipmentId: equipment.id,
+          type: 'FAILURE',
+          description: 'Nie włącza się',
+          reporterId: reporter.id,
+        },
+      });
+
+    const first = await ticket('Z/2026/001');
+    await expect(ticket('Z/2026/002')).rejects.toMatchObject({ code: 'P2002' });
+
+    await prisma.ticket.update({
+      where: { id: first.id },
+      data: { stage: 'CLOSED', result: 'UNFOUNDED', closedAt: new Date() },
+    });
+    await expect(ticket('Z/2026/003')).resolves.toMatchObject({ stage: 'NEW' });
+  });
+
+  it('pozwala na jedno trwające przypisanie na sprzęt', async () => {
+    const tech = await makeUser({ role: 'TECHNICIAN' });
+    const anna = await makeUser();
+    const marek = await makeUser();
+    const equipment = await makeEquipment();
+    const assign = (userId: string, protocolNumber: string, endedAt?: Date) =>
+      prisma.assignment.create({
+        data: {
+          equipmentId: equipment.id,
+          userId,
+          conditionOut: 'sprawny',
+          offsite: false,
+          protocolNumber,
+          issuedById: tech.id,
+          endedAt,
+        },
+      });
+
+    await assign(anna.id, 'P/2026/001', new Date());
+    await assign(anna.id, 'P/2026/002');
+    await expect(assign(marek.id, 'P/2026/003')).rejects.toMatchObject({ code: 'P2002' });
+  });
+});
+
+describe('dane systemowe', () => {
+  it('ma po jednym pomieszczeniu WAREHOUSE, SERVICE, OFFSITE po resetDb', async () => {
+    const rooms = await prisma.room.findMany({ where: { kind: { not: 'STANDARD' } } });
+    expect(rooms.map((r) => r.kind).sort()).toEqual(['OFFSITE', 'SERVICE', 'WAREHOUSE']);
+    expect(rooms.every((r) => r.buildingId === null)).toBe(true);
+  });
+
+  it('ma rozszerzenie pg_trgm', async () => {
+    const rows = await prisma.$queryRaw<{ extname: string }[]>`
+      SELECT extname FROM pg_extension WHERE extname = 'pg_trgm'`;
+    expect(rows).toHaveLength(1);
+  });
+});

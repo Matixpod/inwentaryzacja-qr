@@ -11,11 +11,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:db": "dotenv -e .env.test -- prisma migrate deploy",
+    "test:db": "dotenv run -q -f .env.test --override -- prisma migrate deploy",
     "db:up": "docker compose up -d",
     "db:local": "tsx scripts/db-local.ts",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "db:deploy": "prisma migrate deploy",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@auth0/nextjs-auth0": "^4.33.0",
