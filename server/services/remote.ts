@@ -165,7 +165,8 @@ export async function confirmRemotely(
       where: { sessionId_equipmentId: { sessionId: input.sessionId, equipmentId: equipment.id } },
     });
     // Bez zgody Admina (albo po jej cofnięciu) potwierdzenie zdalne nie istnieje.
-    if (!item || !item.remoteGrantedById) throw new DomainError('FORBIDDEN', FORBIDDEN);
+    // Zgoda dotyczy osoby zapisanej na liście sesji: nowy posiadacz jej nie dziedziczy.
+    if (!item || !item.remoteGrantedById || item.holderId !== actor.id) throw new DomainError('FORBIDDEN', FORBIDDEN);
     if (await isCounted(tx, input.sessionId, equipment.id)) {
       throw new DomainError('VALIDATION', 'Ten sprzęt jest już potwierdzony w tej sesji');
     }

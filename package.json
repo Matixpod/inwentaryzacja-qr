@@ -64,5 +64,8 @@
   },
   "engines": {
     "node": ">=24"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
   }
 }

@@ -62,7 +62,6 @@ export default async function MyEquipmentItemPage({ params }: PageProps<'/moj-sp
         <section className="rounded-lg border border-mist bg-canvas p-4 md:p-5">
           <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
             <Field label="Kategoria">{item.category}</Field>
-            <Field label="Numer seryjny"><span className="font-mono text-[14px]">{item.serialNumber ?? '—'}</span></Field>
             <Field label="Gdzie jest">{item.location}</Field>
             {a && (
               <>

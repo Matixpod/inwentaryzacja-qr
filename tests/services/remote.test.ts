@@ -158,6 +158,13 @@ describe('confirmRemotely', () => {
     expect((await item()).remoteFailedAttempts).toBe(0);
   });
 
+  it('zgoda dotyczy posiadacza z listy sesji: zmiana posiadacza jej nie przenosi', async () => {
+    // Lista sesji pamięta Marka; gdyby sprzęt trafił do Ewy, zgoda Marka nie działa dla niej.
+    await prisma.equipment.update({ where: { id: laptop.id }, data: { holderId: ewa.id } });
+    await expect(confirm(actorOf(ewa), '7KQ2')).rejects.toMatchObject(code('FORBIDDEN'));
+    expect(await prisma.scan.count()).toBe(0);
+  });
+
   it('bez zgody, zły kod, drugi raz, po zamknięciu sesji', async () => {
     // Sprzęt Ewy nie ma zgody.
     await expect(confirmRemotely(actorOf(ewa), { sessionId: session.id, rawText: inOffice.qrCode, serialSuffix: '1111' }))

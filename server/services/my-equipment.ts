@@ -29,8 +29,9 @@ export type MyEquipmentItem = {
   pendingAssignmentId: string | null;
 };
 
+// Bez numeru seryjnego i kodu QR: przy potwierdzeniu zdalnym (§9.5) są dowodem,
+// że posiadacz ma sprzęt w ręku, więc aplikacja nie może mu ich podpowiadać.
 export type MyEquipmentDetails = MyEquipmentItem & {
-  serialNumber: string | null;
   category: string;
   assignment: {
     id: string;
@@ -111,7 +112,6 @@ export async function getMyEquipmentItem(actor: Actor, equipmentId: string): Pro
   });
   return {
     ...item,
-    serialNumber: e.serialNumber,
     category: e.category.name,
     assignment: assignment
       ? {

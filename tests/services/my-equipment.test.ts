@@ -113,7 +113,6 @@ describe('getMyEquipmentItem', () => {
     expect(item).toMatchObject({
       id: laptop.id,
       name: 'Laptop Dell',
-      serialNumber: 'SN-LAPTOP-1',
       status: 'ASSIGNED',
       location: 'Biurowiec A / 2.14',
       assignment: {
@@ -121,6 +120,11 @@ describe('getMyEquipmentItem', () => {
       },
       canReport: true,
     });
+    // Numer seryjny i kod QR są dowodem posiadania przy potwierdzeniu zdalnym (§9.5):
+    // posiadacz ma je odczytać ze sprzętu, nie z aplikacji.
+    expect(item).not.toHaveProperty('serialNumber');
+    expect(JSON.stringify(item)).not.toContain('SN-LAPTOP-1');
+    expect(JSON.stringify(item)).not.toContain(laptop.qrCode);
   });
 
   it('cudzy sprzęt → NOT_FOUND (bez ujawniania, że istnieje)', async () => {
