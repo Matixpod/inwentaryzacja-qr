@@ -23,7 +23,7 @@ Następnie:
 ```
 npm run test:db      # migracje na bazie testowej
 npm run db:migrate   # migracje na bazie deweloperskiej
-npm run dev          # http://localhost:3000
+npm run dev          # http://localhost:3100
 npm run dev:https    # HTTPS w sieci lokalnej, potrzebne do kamery w telefonie
 npm test             # testy jednostkowe i integracyjne (Vitest, baza testowa)
 npm run lint
