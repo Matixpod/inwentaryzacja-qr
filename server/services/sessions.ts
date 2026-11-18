@@ -1,9 +1,11 @@
-import type { InventorySession, SessionScope, SessionStatus } from '@prisma/client';
+import type { ExpectedOutcome, InventorySession, SessionScope, SessionStatus } from '@prisma/client';
 import { recordEvent } from '@/server/audit/record';
 import type { Actor } from '@/server/auth/actor';
 import { requireRole } from '@/server/auth/guards';
+import { getIdentityProvider } from '@/server/auth/identity';
 import { prisma, type Tx } from '@/server/db';
 import { DomainError } from '@/server/domain/errors';
+import { COUNTED_RESULTS } from '@/server/domain/scan-classify';
 
 // Sesje inwentaryzacyjne (projekt systemu, §9.1–9.2): zakres, zespół spisowy,
 // zamrożona lista oczekiwana i blokada ruchów sprzętu z tej listy.
@@ -158,6 +160,98 @@ export async function addMember(actor: Actor, sessionId: string, userId: string)
       after: { userId }, context: { sessionId },
     });
   });
+}
+
+export type CloseResult = {
+  session: InventorySession;
+  /** Konta osób z zewnątrz, które straciły dostęp (brak innych otwartych sesji). */
+  deactivated: string[];
+  /** Konta, których nie udało się zablokować w Auth0; lokalnie są już nieaktywne. */
+  blockFailed: string[];
+};
+
+/**
+ * Zamknięcie sesji (§9.7): wynik każdej pozycji listy oczekiwanej, koniec
+ * blokady ruchów, odebranie dostępu osobom z zewnątrz.
+ *
+ * Odebranie dostępu działa jak dezaktywacja użytkownika: najpierw zatwierdzenie
+ * w bazie, dopiero potem blokada w Auth0. Awaria usługi zewnętrznej nie może
+ * ani zatrzymać zamknięcia, ani zostawić komuś dostępu: autoryzacja czyta bazę.
+ */
+export async function closeSession(actor: Actor, sessionId: string): Promise<CloseResult> {
+  requireRole(actor, ...STAFF);
+  const closed = await prisma.$transaction(async (tx) => {
+    // FOR UPDATE: czeka na trwające skany (trzymają sesję FOR SHARE) i wyklucza drugie zamknięcie.
+    const rows = await tx.$queryRaw<{ status: SessionStatus }[]>`
+      SELECT status FROM "InventorySession" WHERE id = ${sessionId} FOR UPDATE`;
+    if (rows.length === 0) throw new DomainError('NOT_FOUND', 'Nie znaleziono sesji inwentaryzacyjnej');
+    if (rows[0].status !== 'OPEN') throw new DomainError('VALIDATION', 'Sesja jest już zamknięta');
+
+    const [expected, scans] = await Promise.all([
+      tx.expectedItem.findMany({ where: { sessionId }, select: { id: true, equipmentId: true, optional: true } }),
+      tx.scan.findMany({
+        where: { sessionId, undone: false, result: { in: COUNTED_RESULTS }, equipmentId: { not: null } },
+        select: { equipmentId: true, result: true },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+    // Zaliczony skan jest najwyżej jeden na sprzęt: kolejne dostają „już zeskanowany”.
+    const scanned = new Map<string, ExpectedOutcome>();
+    for (const scan of scans) {
+      if (scan.equipmentId && scan.result !== 'SURPLUS' && !scanned.has(scan.equipmentId)) {
+        scanned.set(scan.equipmentId, scan.result as ExpectedOutcome);
+      }
+    }
+    const byOutcome = new Map<ExpectedOutcome, string[]>();
+    for (const item of expected) {
+      const outcome = scanned.get(item.equipmentId) ?? (item.optional ? 'OPTIONAL_NOT_SCANNED' : 'MISSING');
+      byOutcome.set(outcome, [...(byOutcome.get(outcome) ?? []), item.id]);
+    }
+    for (const [outcome, ids] of byOutcome) {
+      await tx.expectedItem.updateMany({ where: { id: { in: ids } }, data: { outcome } });
+    }
+    const session = await tx.inventorySession.update({
+      where: { id: sessionId },
+      data: { status: 'CLOSED', closedAt: new Date() },
+    });
+
+    // Osoby z zewnątrz tracą dostęp, gdy zamknięte są wszystkie ich sesje (§9.3).
+    const leaving = await tx.user.findMany({
+      where: {
+        role: 'AUDITOR',
+        isActive: true,
+        memberships: { some: { sessionId }, none: { session: { status: 'OPEN' } } },
+      },
+      select: { id: true, auth0Id: true },
+      orderBy: { id: 'asc' },
+    });
+    for (const user of leaving) {
+      await tx.user.update({ where: { id: user.id }, data: { isActive: false } });
+      await recordEvent(tx, {
+        actorId: actor.id, type: 'USER_DEACTIVATED', entityType: 'USER', entityId: user.id,
+        before: { isActive: true }, after: { isActive: false },
+        context: { sessionId, reason: 'zamknięcie ostatniej sesji osoby z zewnątrz' },
+      });
+    }
+    await recordEvent(tx, {
+      actorId: actor.id, type: 'SESSION_CLOSED', entityType: 'SESSION', entityId: sessionId,
+      after: Object.fromEntries([...byOutcome].map(([outcome, ids]) => [outcome, ids.length])),
+      context: { sessionId },
+    });
+    return { session, leaving };
+  }, { timeout: 20_000 });
+
+  const blockFailed: string[] = [];
+  for (const user of closed.leaving) {
+    if (!user.auth0Id) continue;
+    try {
+      await (await getIdentityProvider()).block(user.auth0Id);
+    } catch (e) {
+      console.error('Nie udało się zablokować konta w Auth0', e);
+      blockFailed.push(user.id);
+    }
+  }
+  return { session: closed.session, deactivated: closed.leaving.map((u) => u.id), blockFailed };
 }
 
 export type SessionRow = {

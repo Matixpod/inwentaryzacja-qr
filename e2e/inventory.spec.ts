@@ -158,4 +158,56 @@ test.describe.serial('inwentaryzacja', () => {
     expect(response.status()).toBe(404);
     await context.close();
   });
+
+  test('Technik zamyka sesję i rozstrzyga raport różnic', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: authFile('technician') });
+    const page = await context.newPage();
+    await page.goto(sessionUrl);
+    await page.getByRole('button', { name: 'Zamknij sesję' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Niezeskanowane pozycje obowiązkowe (1) zostaną zapisane jako braki');
+    await dialog.getByRole('button', { name: 'Zamknij sesję' }).click();
+
+    await expect(page).toHaveURL(/\/raport$/);
+    await expect(page.getByRole('heading', { name: 'Raport różnic' })).toBeVisible();
+    await expect(page.getByText('Do rozstrzygnięcia: 2')).toBeVisible();
+
+    // Drukarka znaleziona w A: lokalizacja idzie za stanem faktycznym.
+    const printer = page.getByRole('listitem').filter({ hasText: 'Drukarka E2E INW' });
+    await expect(printer).toContainText('zapisany w B, znaleziony w A');
+    await printer.getByRole('button', { name: 'Zaktualizuj lokalizację' }).click();
+    await expect(printer).toContainText(/Zaktualizuj lokalizację · .+, \d{2}\.\d{2}\.\d{4}/);
+    await expect(printer.getByRole('button')).toHaveCount(0);
+
+    // Fotel nieznaleziony: zgłoszenie zaginięcia powiązane z sesją.
+    const chair = page.getByRole('listitem').filter({ hasText: 'Fotel E2E INW' });
+    await expect(chair).toContainText('Brak');
+    await chair.getByRole('button', { name: 'Oznacz jako zagubiony' }).click();
+    await expect(chair).toContainText('Oznacz jako zagubiony ·');
+    await expect(page.getByText('Wszystkie pozycje rozstrzygnięte.')).toBeVisible();
+
+    await page.goto('/zgloszenia?typ=zaginiecie');
+    const ticket = page.getByRole('link', { name: /Fotel E2E INW/ });
+    await expect(ticket).toContainText('Przyjęte');
+    await ticket.click();
+    await expect(page.getByText(`Brak w inwentaryzacji „${sessionName}”`)).toBeVisible();
+    await expect(page.getByText('Zagubiony', { exact: true })).toBeVisible();
+
+    // Blokada ruchów zniknęła razem z sesją.
+    await page.goto(`/sprzet/${monitorId}`);
+    await expect(page.getByText('Trwa inwentaryzacja')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Przenieś' })).toBeVisible();
+    await context.close();
+  });
+
+  test('po zamknięciu zespół nie skanuje, ale widzi raport bez akcji', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: authFile('user') });
+    const page = await context.newPage();
+    await page.goto(`${sessionUrl}/skanuj`);
+    await expect(page.getByRole('heading', { name: 'Skanowanie niedostępne' })).toBeVisible();
+    await page.goto(`${sessionUrl}/raport`);
+    await expect(page.getByRole('heading', { name: 'Raport różnic' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Zaktualizuj lokalizację' })).toHaveCount(0);
+    await context.close();
+  });
 });

@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { runAction, type Result } from '@/server/actions';
 import { DomainError } from '@/server/domain/errors';
 import { resolveSessionRoom, scanInSession, undoScan, type ScanFeedback } from '@/server/services/scanning';
-import { addMember, createSession } from '@/server/services/sessions';
+import { addMember, closeSession, createSession } from '@/server/services/sessions';
+import { resolveDiscrepancy } from '@/server/services/discrepancies';
 
 const id = z.string().min(1).max(64);
 const ids = z.array(id).max(500);
@@ -94,4 +95,41 @@ export async function undoScanAction(scanId: string): Promise<Result<null>> {
     await undoScan(actor, parsed.data);
     return null;
   });
+}
+
+// ------------------------------------------------- zamknięcie i raport różnic
+
+export async function closeSessionAction(sessionId: string): Promise<Result<{ blockFailed: number }>> {
+  const result = await runAction(async (actor) => {
+    const parsed = id.safeParse(sessionId);
+    if (!parsed.success) throw new DomainError('VALIDATION', 'Niepoprawne dane');
+    const closed = await closeSession(actor, parsed.data);
+    return { blockFailed: closed.blockFailed.length };
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+const resolveSchema = z.object({
+  target: z.union([z.object({ equipmentId: id }).strict(), z.object({ scanId: id }).strict()]),
+  action: z.enum(['UPDATE_LOCATION', 'MARK_LOST', 'MARK_FOUND', 'TO_CLARIFY', 'NOTE']),
+  note: z.string().max(2000).optional(),
+});
+
+export async function resolveDiscrepancyAction(
+  sessionId: string,
+  values: { target: { equipmentId: string } | { scanId: string }; action: string; note?: string },
+): Promise<Result<null>> {
+  const result = await runAction(async (actor) => {
+    const parsedId = id.safeParse(sessionId);
+    const parsed = resolveSchema.safeParse(values);
+    if (!parsedId.success || !parsed.success) throw new DomainError('VALIDATION', 'Niepoprawne dane formularza');
+    await resolveDiscrepancy(actor, { sessionId: parsedId.data, ...parsed.data });
+    return null;
+  });
+  if (result.ok) {
+    refresh();
+    revalidatePath('/zgloszenia', 'layout');
+  }
+  return result;
 }

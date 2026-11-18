@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { AddMember } from '@/components/session/AddMember';
+import { CloseSession } from '@/components/session/CloseSession';
 import { SessionLive } from '@/components/session/SessionLive';
 import { buttonVariants } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/format';
@@ -10,7 +11,7 @@ import { getActor } from '@/server/auth/actor';
 import { DomainError } from '@/server/domain/errors';
 import { getSessionOverview, getSessionProgress } from '@/server/services/session-progress';
 import { getSessionFormOptions } from '@/server/services/sessions';
-import { addMemberAction } from '../actions';
+import { addMemberAction, closeSessionAction } from '../actions';
 
 export const metadata: Metadata = { title: 'Sesja inwentaryzacyjna' };
 
@@ -54,6 +55,18 @@ export default async function SessionPage({ params }: PageProps<'/inwentaryzacja
           {open && overview.member && (
             <Link href={`/inwentaryzacja/${overview.id}/skanuj`} className={`${buttonVariants()} h-11 md:h-10`}>
               Skanuj
+            </Link>
+          )}
+          {open && overview.staff && (
+            <CloseSession
+              sessionId={overview.id}
+              missing={progress.mandatory - progress.counted}
+              action={closeSessionAction.bind(null, overview.id)}
+            />
+          )}
+          {!open && (
+            <Link href={`/inwentaryzacja/${overview.id}/raport`} className={`${buttonVariants()} h-11 md:h-10`}>
+              Raport różnic
             </Link>
           )}
         </div>

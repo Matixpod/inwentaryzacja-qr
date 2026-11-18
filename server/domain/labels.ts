@@ -3,6 +3,7 @@ import type {
   ConfirmationState,
   EquipmentStatus,
   ExpectedOutcome,
+  ResolutionAction,
   Mobility,
   Role,
   ScanResult,
@@ -80,6 +81,14 @@ export const OUTCOME_LABELS: Record<ExpectedOutcome, string> = {
   OTHER_ROOM: 'W innym pomieszczeniu',
   MISSING: 'Brak',
   OPTIONAL_NOT_SCANNED: 'Nieobowiązkowy, niezeskanowany',
+};
+
+export const RESOLUTION_ACTION_LABELS: Record<ResolutionAction, string> = {
+  UPDATE_LOCATION: 'Zaktualizuj lokalizację',
+  MARK_LOST: 'Oznacz jako zagubiony',
+  MARK_FOUND: 'Odnaleziony',
+  TO_CLARIFY: 'Pozostaw do wyjaśnienia',
+  NOTE: 'Notatka',
 };
 
 export const AUDIT_EVENT_LABELS: Record<AuditEventType, string> = {

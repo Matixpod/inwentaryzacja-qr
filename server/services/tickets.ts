@@ -109,13 +109,19 @@ async function runStep<T>(
   body: (ctx: { tx: Tx; ticket: Ticket; equipment: Equipment }) => Promise<T>,
 ): Promise<T> {
   requireRole(actor, ...STAFF);
-  return prisma.$transaction(async (tx) => {
-    const found = await tx.ticket.findUnique({ where: { id: ticketId }, select: { equipmentId: true } });
-    if (!found) throw new DomainError('NOT_FOUND', 'Nie znaleziono zgłoszenia');
-    const equipment = await lockEquipment(tx, found.equipmentId);
-    const ticket = await tx.ticket.findUniqueOrThrow({ where: { id: ticketId } });
-    return body({ tx, ticket, equipment });
-  });
+  return prisma.$transaction((tx) => stepInTx(tx, ticketId, body));
+}
+
+async function stepInTx<T>(
+  tx: Tx,
+  ticketId: string,
+  body: (ctx: { tx: Tx; ticket: Ticket; equipment: Equipment }) => Promise<T>,
+): Promise<T> {
+  const found = await tx.ticket.findUnique({ where: { id: ticketId }, select: { equipmentId: true } });
+  if (!found) throw new DomainError('NOT_FOUND', 'Nie znaleziono zgłoszenia');
+  const equipment = await lockEquipment(tx, found.equipmentId);
+  const ticket = await tx.ticket.findUniqueOrThrow({ where: { id: ticketId } });
+  return body({ tx, ticket, equipment });
 }
 
 function assertStep(ticket: Ticket, step: TicketStep): void {
@@ -287,7 +293,23 @@ async function closeEffect(
 }
 
 export async function closeTicket(actor: Actor, ticketId: string, result: TicketResult): Promise<Ticket> {
-  return runStep(actor, ticketId, async ({ tx, ticket, equipment }) => {
+  return runStep(actor, ticketId, (ctx) => closeStep(actor, ctx, result));
+}
+
+/**
+ * Zamknięcie zgłoszenia w transakcji wywołującego: akcja korygująca
+ * „odnaleziony” z raportu różnic zamyka zgłoszenie razem ze swoim zapisem.
+ */
+export async function closeTicketInTx(tx: Tx, actor: Actor, ticketId: string, result: TicketResult): Promise<Ticket> {
+  requireRole(actor, ...STAFF);
+  return stepInTx(tx, ticketId, (ctx) => closeStep(actor, ctx, result));
+}
+
+async function closeStep(
+  actor: Actor,
+  { tx, ticket, equipment }: { tx: Tx; ticket: Ticket; equipment: Equipment },
+  result: TicketResult,
+): Promise<Ticket> {
     if (!allowedResults(ticket.type, ticket.stage).includes(result)) {
       throw new DomainError(
         'VALIDATION',
@@ -303,7 +325,6 @@ export async function closeTicket(actor: Actor, ticketId: string, result: Ticket
     });
     await recordStep(tx, actor, 'TICKET_CLOSED', updated, { before: ticket.stage, after: 'CLOSED' }, change);
     return updated;
-  });
 }
 
 // ------------------------------------------------------------------- odczyt
