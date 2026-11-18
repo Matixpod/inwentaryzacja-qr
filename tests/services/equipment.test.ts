@@ -133,6 +133,14 @@ describe('updateEquipment', () => {
 });
 
 describe('listEquipment', () => {
+  it('szukanie nie rozróżnia wielkości polskich liter (niezależnie od ustawień bazy)', async () => {
+    const item = await makeEquipment({ name: 'Żółta Ładowarka', serialNumber: 'ŁÓDŹ-7' });
+    await makeEquipment({ name: 'Inny sprzęt' });
+    for (const q of ['żółta', 'ŻÓŁTA', 'ładowarka', 'łódź-7']) {
+      expect((await listEquipment(tech, { q })).items.map((i) => i.id)).toEqual([item.id]);
+    }
+  });
+
   it('lista domyślnie pomija DISPOSED; filtr działu działa po posiadaczu', async () => {
     const ksiegowosc = await makeDepartment({ name: 'Księgowość' });
     const anna = await makeUser({ departmentId: ksiegowosc.id });

@@ -61,7 +61,46 @@ function parseCsv(buf: Buffer): string[][] {
   return parsed.data;
 }
 
+/** Budżet na rozpakowany arkusz: plik XLSX to archiwum ZIP, a 2 MB może się rozwinąć w gigabajty. */
+const MAX_UNPACKED_BYTES = 20 * 1024 * 1024;
+/** Szablon ma 8 kolumn; zostawiamy zapas na kolumny dodatkowe (uwagi, dostawca). */
+const MAX_COLUMNS = 64;
+
+/**
+ * Łączny rozmiar plików archiwum po rozpakowaniu, odczytany z katalogu
+ * centralnego ZIP bez rozpakowywania czegokolwiek. `null`: to nie jest ZIP.
+ */
+function unpackedSize(buf: Buffer): number | null {
+  const END_SIGNATURE = 0x06054b50;
+  const ENTRY_SIGNATURE = 0x02014b50;
+  // Rekord końca katalogu leży na końcu pliku; przed nim może być komentarz (do 64 KB).
+  let end = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 0xffff); i -= 1) {
+    if (buf.readUInt32LE(i) === END_SIGNATURE) {
+      end = i;
+      break;
+    }
+  }
+  if (end < 0) return null;
+  const entries = buf.readUInt16LE(end + 10);
+  let offset = buf.readUInt32LE(end + 16);
+  let total = 0;
+  for (let n = 0; n < entries; n += 1) {
+    if (offset + 46 > buf.length || buf.readUInt32LE(offset) !== ENTRY_SIGNATURE) return null;
+    total += buf.readUInt32LE(offset + 24);
+    offset += 46 + buf.readUInt16LE(offset + 28) + buf.readUInt16LE(offset + 30) + buf.readUInt16LE(offset + 32);
+  }
+  return total;
+}
+
 async function parseXlsx(buf: Buffer): Promise<string[][]> {
+  const size = unpackedSize(buf);
+  if (size === null) {
+    throw new DomainError('VALIDATION', 'Nie udało się odczytać pliku Excela. Zapisz go jako .xlsx albo .csv.');
+  }
+  if (size > MAX_UNPACKED_BYTES) {
+    throw new DomainError('VALIDATION', 'Arkusz jest za duży po rozpakowaniu (najwyżej 20 MB). Usuń zbędne dane albo użyj pliku CSV.');
+  }
   const workbook = new ExcelJS.Workbook();
   try {
     // Rzutowanie: typy ExcelJS oczekują starszej definicji bufora Node.
@@ -71,8 +110,12 @@ async function parseXlsx(buf: Buffer): Promise<string[][]> {
   }
   const sheet = workbook.worksheets[0];
   if (!sheet) throw new DomainError('VALIDATION', 'Plik nie zawiera żadnego arkusza');
+  // Granice sprawdzamy przed zbudowaniem tabeli w pamięci.
   if (sheet.rowCount > MAX_ROWS + 500) {
     throw new DomainError('VALIDATION', `Plik ma za dużo wierszy (najwyżej ${MAX_ROWS})`);
+  }
+  if (sheet.columnCount > MAX_COLUMNS) {
+    throw new DomainError('VALIDATION', `Arkusz ma za dużo kolumn (najwyżej ${MAX_COLUMNS}). Użyj szablonu importu.`);
   }
   const table: string[][] = [];
   for (let r = 1; r <= sheet.rowCount; r += 1) {

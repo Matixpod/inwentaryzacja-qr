@@ -62,7 +62,8 @@ test.describe.serial('skan i operacje', () => {
     await dialog(page).getByRole('button', { name: 'Przypisz' }).click();
     await expect(page.getByText(/Protokół P\/\d{4}\/\d{3,}/).first()).toBeVisible();
     await expect(page.getByText('Wydany', { exact: true })).toBeVisible();
-    await expect(page.getByText(`${building} / 2.14`)).toBeVisible();
+    // Pomieszczenie jest w danych karty i w opisie zmiany na osi czasu.
+    await expect(page.getByText(`${building} / 2.14`).first()).toBeVisible();
     await expect(page.getByText('Oczekuje na potwierdzenie')).toBeVisible();
 
     // Wydany: przeniesienie do Magazynu.

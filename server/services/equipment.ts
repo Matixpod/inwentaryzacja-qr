@@ -11,6 +11,7 @@ import { allowedActions, type EquipmentAction } from '@/server/domain/equipment-
 import { DomainError } from '@/server/domain/errors';
 import { resolveTransition } from '@/server/domain/status-machine';
 import { generateCode, qrUrl } from '@/server/qr/codes';
+import { caseVariants } from '@/server/text-search';
 import { withDbErrors } from './db-errors';
 import { getSystemRoom } from './dictionaries';
 
@@ -219,12 +220,13 @@ export async function listEquipment(
     // Sprzęt należy do działu przez posiadacza (§5).
     holder: f.departmentId ? { departmentId: f.departmentId } : undefined,
     status: f.status?.length ? { in: f.status } : f.includeDisposed ? undefined : { not: 'DISPOSED' },
+    // Kilka zapisów tekstu: wielkość polskich liter nie zależy od ustawień bazy.
     OR: q
-      ? [
-          { name: { contains: q, mode: 'insensitive' } },
-          { inventoryNumber: { contains: q, mode: 'insensitive' } },
-          { serialNumber: { contains: q, mode: 'insensitive' } },
-        ]
+      ? caseVariants(q).flatMap((variant) => [
+          { name: { contains: variant, mode: 'insensitive' as const } },
+          { inventoryNumber: { contains: variant, mode: 'insensitive' as const } },
+          { serialNumber: { contains: variant, mode: 'insensitive' as const } },
+        ])
       : undefined,
   };
   const page = Math.max(1, Math.floor(f.page ?? 1));

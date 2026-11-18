@@ -105,3 +105,35 @@ describe('parseImportFile: XLSX', () => {
     await expect(parseImportFile(Buffer.from('to nie jest xlsx'), 'a.xlsx')).rejects.toMatchObject(code('VALIDATION'));
   });
 });
+
+describe('parseImportFile: ograniczenia arkusza (ochrona pamięci serwera)', () => {
+  it('arkusz, który po rozpakowaniu przekracza budżet, jest odrzucany przed odczytem', async () => {
+    // 21 MB powtarzalnego tekstu kompresuje się do kilkudziesięciu kilobajtów: limit rozmiaru pliku tego nie zatrzyma.
+    const file = await xlsx([
+      ['numer_inwentarzowy', 'nazwa', 'kategoria'],
+      ['IT/1', 'A'.repeat(21 * 1024 * 1024), 'Laptopy'],
+    ]);
+    expect(file.length).toBeLessThan(2 * 1024 * 1024);
+    await expect(parseImportFile(file, 'bomba.xlsx')).rejects.toMatchObject({
+      code: 'VALIDATION', message: expect.stringContaining('po rozpakowaniu'),
+    });
+  });
+
+  it('arkusz o setkach kolumn jest odrzucany', async () => {
+    const wide = await xlsx([
+      ['numer_inwentarzowy', 'nazwa', 'kategoria', ...Array.from({ length: 200 }, (_, i) => `kolumna_${i}`)],
+      ['IT/1', 'Laptop', 'Laptopy'],
+    ]);
+    await expect(parseImportFile(wide, 'szeroki.xlsx')).rejects.toMatchObject({
+      code: 'VALIDATION', message: expect.stringContaining('kolumn'),
+    });
+  });
+
+  it('kilka dodatkowych kolumn (np. uwagi) nie przeszkadza', async () => {
+    const file = await xlsx([
+      ['numer_inwentarzowy', 'nazwa', 'kategoria', 'uwagi', 'dostawca'],
+      ['IT/1', 'Laptop', 'Laptopy', 'pilne', 'Sklep'],
+    ]);
+    expect(await parseImportFile(file, 'a.xlsx')).toHaveLength(1);
+  });
+});

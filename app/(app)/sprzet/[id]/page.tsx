@@ -12,6 +12,7 @@ import { DomainError } from '@/server/domain/errors';
 import {
   CONFIRMATION_LABELS, MOBILITY_LABELS, TICKET_STAGE_LABELS, TICKET_TYPE_LABELS,
 } from '@/server/domain/labels';
+import { getEquipmentHistory } from '@/server/services/audit-log';
 import { getEquipmentCard, getEquipmentFormOptions } from '@/server/services/equipment';
 import { equipmentOperationAction } from '../actions';
 
@@ -43,8 +44,11 @@ export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[
   const actor = await getActor();
   let card;
   let options;
+  let history;
   try {
-    [card, options] = await Promise.all([getEquipmentCard(actor, id), getEquipmentFormOptions(actor)]);
+    [card, options, history] = await Promise.all([
+      getEquipmentCard(actor, id), getEquipmentFormOptions(actor), getEquipmentHistory(actor, id),
+    ]);
   } catch (e) {
     if (e instanceof DomainError && e.code === 'NOT_FOUND') notFound();
     if (e instanceof DomainError && e.code === 'FORBIDDEN') {
@@ -189,9 +193,10 @@ export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[
             Pobierz historię (CSV)
           </a>
           <ol className="grid gap-4">
-            {card.timeline.map((t) => (
+            {history.map((t) => (
               <li key={t.id} className="border-l-2 border-mist pl-3">
                 <p className="text-[15px] font-medium">{t.label}</p>
+                {t.change && <p className="text-[13px] text-steel">{t.change}</p>}
                 <p className="text-[13px] text-slate tabular-nums">
                   {formatDateTime(t.at)} · {t.actor ?? 'system'}
                 </p>

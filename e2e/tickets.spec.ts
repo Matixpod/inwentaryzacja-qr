@@ -92,7 +92,7 @@ test.describe.serial('zgłoszenie awarii', () => {
 
     // Karta sprzętu: Serwis IT, posiadacz bez zmian, zwykłe operacje niedostępne.
     await page.goto(`/sprzet/${equipmentId}`);
-    await expect(page.getByText('Serwis IT')).toBeVisible();
+    await expect(page.getByText('Serwis IT').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Przenieś' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Zgłoś awarię' })).toHaveCount(0);
     await page.getByRole('link', { name: /^Z\/\d{4}\/\d{3,}$/ }).click();
