@@ -136,7 +136,12 @@ export default async function EquipmentListPage({ searchParams }: PageProps<'/sp
                 : 'Żaden sprzęt nie pasuje do filtrów.'}
             </p>
           ) : (
-            <>
+            // Zwykły formularz GET: zaznaczone pozycje trafiają do adresu arkusza naklejek, bez JavaScriptu.
+            <form action="/api/pdf/labels" method="get" target="_blank">
+              <div className="mb-3 hidden items-center justify-between gap-3 md:flex">
+                <p className="text-[13px] text-slate">Zaznacz sprzęt, aby wydrukować naklejki (24 na arkusz A4).</p>
+                <Button type="submit" variant="outline">Drukuj naklejki</Button>
+              </div>
               {/* Telefon: lista kart. */}
               <ul className="grid gap-3 md:hidden">
                 {items.map((e) => (
@@ -161,6 +166,7 @@ export default async function EquipmentListPage({ searchParams }: PageProps<'/sp
                 <table className="w-full text-[15px]">
                   <thead>
                     <tr className="bg-ash text-left text-[13px] text-slate">
+                      <th scope="col" className="w-10 px-4 py-2.5"><span className="sr-only">Zaznacz</span></th>
                       {['Nr inwentarzowy', 'Nazwa', 'Kategoria', 'Status', 'Pomieszczenie', 'Posiadacz'].map((c) => (
                         <th key={c} scope="col" className="px-4 py-2.5 font-medium whitespace-nowrap">{c}</th>
                       ))}
@@ -169,6 +175,12 @@ export default async function EquipmentListPage({ searchParams }: PageProps<'/sp
                   <tbody>
                     {items.map((e) => (
                       <tr key={e.id} className="border-t border-mist hover:bg-fog">
+                        <td className="px-4 py-3">
+                          <input
+                            type="checkbox" name="equipment" value={e.id}
+                            aria-label={`Zaznacz ${e.inventoryNumber}`} className="size-4 accent-[#202020]"
+                          />
+                        </td>
                         <td className="px-4 py-3 font-mono text-[14px] whitespace-nowrap">
                           <Link href={`/sprzet/${e.id}`} className="underline decoration-ember underline-offset-4">
                             {e.inventoryNumber}
@@ -187,7 +199,7 @@ export default async function EquipmentListPage({ searchParams }: PageProps<'/sp
                   </tbody>
                 </table>
               </div>
-            </>
+            </form>
           )}
 
           {pages > 1 && (

@@ -95,6 +95,12 @@ export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[
             Zgłoś awarię
           </Link>
         )}
+        {card.actions.includes('PRINT_LABEL') && (
+          // Zwykły odnośnik: PDF otwiera się w nowej karcie, bez nawigacji aplikacji.
+          <a href={`/api/pdf/labels?equipment=${card.id}`} target="_blank" rel="noopener" className={buttonVariants({ variant: 'outline' })}>
+            Drukuj naklejkę
+          </a>
+        )}
         {card.actions.includes('REPORT_LOSS') && (
           <Link href={`/zgloszenia/nowe?sprzet=${card.id}&typ=zaginiecie`} className={buttonVariants({ variant: 'outline' })}>
             Zgłoś zaginięcie
@@ -157,8 +163,18 @@ export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[
                       {formatDate(a.startedAt)} – {a.endedAt ? formatDate(a.endedAt) : 'trwa'}
                     </span>
                     <span className="w-full text-[13px] text-slate">
-                      Protokół <span className="font-mono">{a.protocolNumber}</span>
-                      {a.returnProtocolNumber && <> · zwrot <span className="font-mono">{a.returnProtocolNumber}</span></>}
+                      Protokół{' '}
+                      <a href={`/api/pdf/protocol/${a.id}`} target="_blank" rel="noopener" className="font-mono underline underline-offset-4">
+                        {a.protocolNumber}
+                      </a>
+                      {a.returnProtocolNumber && (
+                        <>
+                          {' · '}zwrot{' '}
+                          <a href={`/api/pdf/protocol/${a.id}?kind=IN`} target="_blank" rel="noopener" className="font-mono underline underline-offset-4">
+                            {a.returnProtocolNumber}
+                          </a>
+                        </>
+                      )}
                       {' · '}{CONFIRMATION_LABELS[a.confirmation]}
                     </span>
                   </li>

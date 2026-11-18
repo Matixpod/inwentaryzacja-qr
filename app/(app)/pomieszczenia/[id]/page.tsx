@@ -46,7 +46,10 @@ export default async function RoomPage({ params }: PageProps<'/pomieszczenia/[id
               className="block size-24 [&>svg]:size-full"
               dangerouslySetInnerHTML={{ __html: qrSvg }}
             />
-            <span className="font-mono text-[13px] text-slate">{room.qrCode}</span>
+            <span className="block font-mono text-[13px] text-slate">{room.qrCode}</span>
+            <a href={`/api/pdf/labels?rooms=${room.id}`} target="_blank" rel="noopener" className="text-[13px] underline underline-offset-4">
+              Drukuj naklejkę
+            </a>
           </div>
         )}
       </div>

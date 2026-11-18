@@ -67,7 +67,11 @@ export default async function MyEquipmentItemPage({ params }: PageProps<'/moj-sp
             {a && (
               <>
                 <Field label="Wydany">{formatDate(a.startedAt)}</Field>
-                <Field label="Protokół"><span className="font-mono text-[14px]">{a.protocolNumber}</span></Field>
+                <Field label="Protokół">
+                  <a href={`/api/pdf/protocol/${a.id}`} target="_blank" rel="noopener" className="font-mono text-[14px] underline underline-offset-4">
+                    {a.protocolNumber}
+                  </a>
+                </Field>
                 <Field label="Stan przy wydaniu">{a.conditionOut}</Field>
                 <Field label="Odbiór">
                   {CONFIRMATION_LABELS[a.confirmation]}
