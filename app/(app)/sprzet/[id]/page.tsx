@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import QRCode from 'qrcode';
+import { EquipmentActions } from '@/components/equipment/EquipmentActions';
 import { StatusBadge } from '@/components/equipment/StatusBadge';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { buttonVariants } from '@/components/ui/button';
@@ -10,7 +12,8 @@ import { DomainError } from '@/server/domain/errors';
 import {
   CONFIRMATION_LABELS, MOBILITY_LABELS, TICKET_STAGE_LABELS, TICKET_TYPE_LABELS,
 } from '@/server/domain/labels';
-import { getEquipmentCard } from '@/server/services/equipment';
+import { getEquipmentCard, getEquipmentFormOptions } from '@/server/services/equipment';
+import { equipmentOperationAction } from '../actions';
 
 export const metadata: Metadata = { title: 'Karta sprzętu' };
 
@@ -39,8 +42,9 @@ export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[
   const { id } = await params;
   const actor = await getActor();
   let card;
+  let options;
   try {
-    card = await getEquipmentCard(actor, id);
+    [card, options] = await Promise.all([getEquipmentCard(actor, id), getEquipmentFormOptions(actor)]);
   } catch (e) {
     if (e instanceof DomainError && e.code === 'NOT_FOUND') notFound();
     if (e instanceof DomainError && e.code === 'FORBIDDEN') {
@@ -48,6 +52,8 @@ export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[
     }
     throw e;
   }
+  // Kod QR jako SVG: adres naklejki, bez danych sprzętu (treść generuje biblioteka z naszego adresu).
+  const qrSvg = await QRCode.toString(card.qrUrl, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 });
 
   return (
     <>
@@ -66,13 +72,40 @@ export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[
         )}
       </div>
 
+      {card.lockedBy && (
+        <p className="mb-5 rounded-lg bg-warn-bg px-4 py-3 text-[15px] text-warn">
+          Trwa inwentaryzacja „{card.lockedBy}”. Do jej zamknięcia sprzętu nie można przypisywać ani przenosić;
+          zgłoszenia działają normalnie.
+        </p>
+      )}
+
+      <div className="mb-5">
+        <EquipmentActions
+          actions={card.actions}
+          currentRoomId={card.room.id}
+          currentHolderId={card.holder?.id ?? null}
+          mobile={card.category.mobility === 'MOBILE'}
+          people={options.people}
+          rooms={options.rooms}
+          action={equipmentOperationAction.bind(null, card.id)}
+        />
+      </div>
+
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="grid content-start gap-5">
           <Card title="Dane">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
               <Field label="Kategoria">{card.category.name} ({MOBILITY_LABELS[card.category.mobility]})</Field>
               <Field label="Numer seryjny"><span className="font-mono text-[14px]">{card.serialNumber ?? '—'}</span></Field>
-              <Field label="Kod QR"><span className="font-mono text-[14px]">{card.qrCode}</span></Field>
+              <Field label="Kod QR">
+                <span className="font-mono text-[14px]">{card.qrCode}</span>
+                <span
+                  role="img"
+                  aria-label={`Kod QR sprzętu ${card.inventoryNumber}`}
+                  className="mt-2 block size-24 [&>svg]:size-full"
+                  dangerouslySetInnerHTML={{ __html: qrSvg }}
+                />
+              </Field>
               <Field label="Pomieszczenie">
                 {card.room.building ? `${card.room.building} / ${card.room.name}` : card.room.name}
               </Field>

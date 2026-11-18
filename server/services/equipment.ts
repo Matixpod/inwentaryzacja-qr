@@ -7,9 +7,10 @@ import { recordEvent, toAuditRow, type AuditRow } from '@/server/audit/record';
 import type { Actor } from '@/server/auth/actor';
 import { requireRole } from '@/server/auth/guards';
 import { prisma } from '@/server/db';
+import { allowedActions, type EquipmentAction } from '@/server/domain/equipment-actions';
 import { DomainError } from '@/server/domain/errors';
 import { resolveTransition } from '@/server/domain/status-machine';
-import { generateCode } from '@/server/qr/codes';
+import { generateCode, qrUrl } from '@/server/qr/codes';
 import { withDbErrors } from './db-errors';
 import { getSystemRoom } from './dictionaries';
 
@@ -265,6 +266,12 @@ export type EquipmentCard = {
     confirmation: ConfirmationState;
   }[];
   timeline: AuditRow[];
+  /** Adres zapisany w kodzie QR naklejki. */
+  qrUrl: string;
+  /** Akcje dozwolone dla pytającego przy bieżącym statusie. */
+  actions: EquipmentAction[];
+  /** Nazwa otwartej sesji inwentaryzacyjnej, która blokuje ruchy tego sprzętu. */
+  lockedBy: string | null;
 };
 
 export async function getEquipmentCard(actor: Actor, id: string): Promise<EquipmentCard> {
@@ -285,6 +292,10 @@ export async function getEquipmentCard(actor: Actor, id: string): Promise<Equipm
     orderBy: { id: 'desc' },
   });
   const ticket = e.tickets[0];
+  const lock = await prisma.expectedItem.findFirst({
+    where: { equipmentId: id, session: { status: 'OPEN' } },
+    select: { session: { select: { name: true } } },
+  });
 
   return {
     id: e.id,
@@ -317,6 +328,11 @@ export async function getEquipmentCard(actor: Actor, id: string): Promise<Equipm
       confirmation: a.confirmation,
     })),
     timeline: events.map(toAuditRow),
+    qrUrl: qrUrl(e.qrCode),
+    actions: allowedActions(actor, {
+      status: e.status, holderId: e.holderId, hasOpenTicket: ticket !== undefined, locked: lock !== null,
+    }),
+    lockedBy: lock?.session.name ?? null,
   };
 }
 

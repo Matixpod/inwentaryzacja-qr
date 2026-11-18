@@ -263,3 +263,27 @@ describe('getEquipmentFormOptions', () => {
     await expect(getEquipmentFormOptions(actorOf(await makeUser()))).rejects.toMatchObject(code('FORBIDDEN'));
   });
 });
+
+describe('getEquipmentCard: akcje kontekstowe', () => {
+  it('podaje akcje dozwolone dla roli i statusu oraz adres kodu QR', async () => {
+    const e = await createEquipment(admin, dell());
+    const forTech = await getEquipmentCard(tech, e.id);
+    expect(forTech.actions).toEqual(expect.arrayContaining(['ASSIGN', 'INSTALL', 'MOVE', 'RETIRE']));
+    expect(forTech.actions).not.toContain('DISPOSE');
+    expect(forTech.lockedBy).toBeNull();
+    expect(forTech.qrUrl).toBe(`https://app.example.pl/s/${e.qrCode}`);
+  });
+
+  it('sprzęt w otwartej sesji: nazwa sesji i tylko zgłoszenia', async () => {
+    const e = await createEquipment(admin, dell());
+    await prisma.inventorySession.create({
+      data: {
+        name: 'Magazyn, listopad', scope: 'ROOMS', createdById: tech.id,
+        expected: { create: { equipmentId: e.id, expectedRoomId: e.roomId, optional: false } },
+      },
+    });
+    const card = await getEquipmentCard(tech, e.id);
+    expect(card.lockedBy).toBe('Magazyn, listopad');
+    expect([...card.actions].sort()).toEqual(['REPORT_FAILURE', 'REPORT_LOSS']);
+  });
+});

@@ -34,3 +34,45 @@ export async function generateCode(tx: Tx, draw: () => string = randomCode): Pro
   }
   throw new Error(`Nie udało się wylosować wolnego kodu QR w ${MAX_ATTEMPTS} próbach`);
 }
+
+const CODE_PATTERN = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
+/** Dłuższy tekst na pewno nie jest naszym kodem ani adresem; nie warto go analizować. */
+const MAX_SCAN_LENGTH = 300;
+
+/**
+ * Kod w postaci kanonicznej albo `null`. Tylko przycięcie i wielkie litery:
+ * podobnych znaków (0/O, 1/I) nie podmieniamy, bo alfabet ich nie zawiera,
+ * a zgadywanie mogłoby wskazać inny obiekt.
+ */
+export function normalizeCode(s: string): string | null {
+  const code = s.trim().toUpperCase();
+  return CODE_PATTERN.test(code) ? code : null;
+}
+
+/**
+ * Wyciąga kod z tekstu ze skanera: pełny adres `…/s/<kod>` (dowolny host,
+ * bo domena wdrożenia może się zmienić) albo sam kod. Wszystko inne
+ * (Wi-Fi, obce adresy, przypadkowe kody kreskowe) daje `null`.
+ */
+export function parseScannedText(text: string): string | null {
+  if (text.length > MAX_SCAN_LENGTH) return null;
+  const trimmed = text.trim();
+  const bare = normalizeCode(trimmed);
+  if (bare) return bare;
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  const match = /^\/s\/([^/]+)\/?$/.exec(url.pathname);
+  return match ? normalizeCode(match[1]) : null;
+}
+
+/** Adres zapisywany w kodzie QR. Nie zawiera żadnych danych obiektu. */
+export function qrUrl(code: string): string {
+  const base = (process.env.APP_BASE_URL ?? '').replace(/\/+$/, '');
+  return `${base}/s/${code}`;
+}
