@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import QRCode from 'qrcode';
 import { StatusBadge } from '@/components/equipment/StatusBadge';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { buttonVariants } from '@/components/ui/button';
 import { getActor } from '@/server/auth/actor';
 import { DomainError } from '@/server/domain/errors';
 import { qrUrl } from '@/server/qr/codes';
@@ -49,6 +50,12 @@ export default async function RoomPage({ params }: PageProps<'/pomieszczenia/[id
           </div>
         )}
       </div>
+
+      {room.kind !== 'OFFSITE' && items.length > 0 && (
+        <Link href={`/inwentaryzacja/nowa?roomId=${room.id}`} className={`${buttonVariants({ variant: 'outline' })} mb-5`}>
+          Rozpocznij inwentaryzację tego pomieszczenia
+        </Link>
+      )}
 
       {items.length === 0 ? (
         <p className="rounded-lg border border-mist bg-canvas p-8 text-center text-[15px] text-steel">

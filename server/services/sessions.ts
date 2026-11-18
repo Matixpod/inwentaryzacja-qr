@@ -1,0 +1,240 @@
+import type { InventorySession, SessionScope, SessionStatus } from '@prisma/client';
+import { recordEvent } from '@/server/audit/record';
+import type { Actor } from '@/server/auth/actor';
+import { requireRole } from '@/server/auth/guards';
+import { prisma, type Tx } from '@/server/db';
+import { DomainError } from '@/server/domain/errors';
+
+// Sesje inwentaryzacyjne (projekt systemu, §9.1–9.2): zakres, zespół spisowy,
+// zamrożona lista oczekiwana i blokada ruchów sprzętu z tej listy.
+
+const STAFF = ['ADMIN', 'TECHNICIAN'] as const;
+
+/** Klucz blokady doradczej: sesje zakłada się pojedynczo, żeby zakresy się nie nałożyły. */
+const SESSION_LOCK_KEY = 4242;
+
+type RoomsScope = { scope: 'ROOMS'; roomIds: string[] };
+type DepartmentScope = { scope: 'DEPARTMENT'; departmentId: string };
+
+export type CreateSessionInput =
+  | ({ name: string; memberIds: string[] } & RoomsScope)
+  | ({ name: string; memberIds: string[] } & DepartmentScope);
+
+export type ExpectedDraft = {
+  equipmentId: string;
+  expectedRoomId: string;
+  holderId: string | null;
+  optional: boolean;
+};
+
+/**
+ * Lista oczekiwana dla zakresu (§9.1). Pomieszczenia: cały sprzęt, który tam
+ * stoi; sprzęt mobilny z posiadaczem jest nieobowiązkowy, bo właściciel mógł
+ * go zabrać. Dział: sprzęt osób z działu, gdziekolwiek jest.
+ * Sprzęt zagubiony i zlikwidowany nie jest oczekiwany.
+ */
+export async function buildExpectedList(tx: Tx, scope: RoomsScope | DepartmentScope): Promise<ExpectedDraft[]> {
+  const where =
+    scope.scope === 'ROOMS'
+      ? { roomId: { in: scope.roomIds } }
+      : { holder: { departmentId: scope.departmentId } };
+  // Blokada wierszy: operacja na sprzęcie, która właśnie trwa, kończy się przed
+  // zamrożeniem listy, a każda późniejsza zobaczy już blokadę sesji.
+  // Rzutowanie: Prisma zwraca identyfikatory jako tekst, zapytanie surowe wymaga tablicy.
+  const candidates = await tx.equipment.findMany({ where, select: { id: true }, orderBy: { id: 'asc' } });
+  const ids = candidates.map((c) => c.id);
+  if (ids.length === 0) return [];
+  await tx.$queryRaw`SELECT id FROM "Equipment" WHERE id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
+
+  const items = await tx.equipment.findMany({
+    where: { ...where, id: { in: ids }, status: { notIn: ['LOST', 'DISPOSED'] } },
+    select: { id: true, roomId: true, holderId: true, category: { select: { mobility: true } } },
+    orderBy: { id: 'asc' },
+  });
+  return items.map((e) => ({
+    equipmentId: e.id,
+    expectedRoomId: e.roomId,
+    holderId: e.holderId,
+    optional: scope.scope === 'ROOMS' && e.category.mobility === 'MOBILE' && e.holderId !== null,
+  }));
+}
+
+function cleanName(value: string): string {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (!name) throw new DomainError('VALIDATION', 'Podaj nazwę sesji');
+  if (name.length > 100) throw new DomainError('VALIDATION', 'Nazwa sesji: najwyżej 100 znaków');
+  return name;
+}
+
+/** Członek zespołu spisowego: aktywna osoba, dowolna rola (§6.3). */
+async function assertMembers(tx: Tx, memberIds: string[]): Promise<void> {
+  const users = await tx.user.findMany({ where: { id: { in: memberIds } }, select: { id: true, isActive: true } });
+  if (users.length !== memberIds.length) throw new DomainError('NOT_FOUND', 'Nie znaleziono osoby z zespołu');
+  if (users.some((u) => !u.isActive)) {
+    throw new DomainError('VALIDATION', 'Do zespołu spisowego można dodać tylko aktywne osoby');
+  }
+}
+
+export async function createSession(actor: Actor, input: CreateSessionInput): Promise<InventorySession> {
+  requireRole(actor, ...STAFF);
+  const name = cleanName(input.name);
+  const memberIds = [...new Set(input.memberIds)];
+  if (memberIds.length === 0) throw new DomainError('VALIDATION', 'Wybierz co najmniej jedną osobę do zespołu spisowego');
+  const roomIds = input.scope === 'ROOMS' ? [...new Set(input.roomIds)] : [];
+  if (input.scope === 'ROOMS' && roomIds.length === 0) {
+    throw new DomainError('VALIDATION', 'Wybierz co najmniej jedno pomieszczenie');
+  }
+
+  return prisma.$transaction(async (tx) => {
+    // Jedna sesja naraz przechodzi przez sprawdzenie nakładania się zakresów.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SESSION_LOCK_KEY})`;
+
+    if (input.scope === 'ROOMS') {
+      const rooms = await tx.room.findMany({ where: { id: { in: roomIds } }, select: { kind: true } });
+      if (rooms.length !== roomIds.length) throw new DomainError('NOT_FOUND', 'Nie znaleziono pomieszczenia');
+      if (rooms.some((r) => r.kind === 'OFFSITE')) {
+        throw new DomainError('VALIDATION', '„Poza siedzibą” nie jest pomieszczeniem do spisania: użyj zakresu „dział”');
+      }
+    } else if (!(await tx.department.findUnique({ where: { id: input.departmentId }, select: { id: true } }))) {
+      throw new DomainError('NOT_FOUND', 'Nie znaleziono działu');
+    }
+    await assertMembers(tx, memberIds);
+
+    const expected = await buildExpectedList(
+      tx,
+      input.scope === 'ROOMS' ? { scope: 'ROOMS', roomIds } : { scope: 'DEPARTMENT', departmentId: input.departmentId },
+    );
+    if (expected.length === 0) throw new DomainError('VALIDATION', 'W wybranym zakresie nie ma sprzętu do spisania');
+
+    // Jeden sprzęt może być w co najwyżej jednej otwartej sesji (§9.2 p. 5).
+    const overlap = await tx.expectedItem.findFirst({
+      where: { equipmentId: { in: expected.map((e) => e.equipmentId) }, session: { status: 'OPEN' } },
+      select: { session: { select: { name: true } }, equipment: { select: { inventoryNumber: true } } },
+    });
+    if (overlap) {
+      throw new DomainError(
+        'CONFLICT',
+        `Zakres nakłada się na otwartą sesję „${overlap.session.name}” (np. sprzęt ${overlap.equipment.inventoryNumber})`,
+      );
+    }
+
+    const session = await tx.inventorySession.create({
+      data: {
+        name,
+        scope: input.scope,
+        departmentId: input.scope === 'DEPARTMENT' ? input.departmentId : null,
+        createdById: actor.id,
+        rooms: { create: roomIds.map((roomId) => ({ roomId })) },
+        members: { create: memberIds.map((userId) => ({ userId })) },
+      },
+    });
+    await tx.expectedItem.createMany({ data: expected.map((e) => ({ ...e, sessionId: session.id })) });
+    await recordEvent(tx, {
+      actorId: actor.id, type: 'SESSION_OPENED', entityType: 'SESSION', entityId: session.id,
+      after: {
+        name, scope: input.scope, roomIds, departmentId: session.departmentId, memberIds,
+        expected: expected.length,
+      },
+      context: { sessionId: session.id },
+    });
+    return session;
+  }, { timeout: 20_000 });
+}
+
+export async function addMember(actor: Actor, sessionId: string, userId: string): Promise<void> {
+  requireRole(actor, ...STAFF);
+  await prisma.$transaction(async (tx) => {
+    const session = await tx.inventorySession.findUnique({
+      where: { id: sessionId },
+      select: { status: true, members: { where: { userId }, select: { userId: true } } },
+    });
+    if (!session) throw new DomainError('NOT_FOUND', 'Nie znaleziono sesji inwentaryzacyjnej');
+    if (session.status !== 'OPEN') throw new DomainError('VALIDATION', 'Sesja jest już zamknięta');
+    if (session.members.length > 0) throw new DomainError('CONFLICT', 'Ta osoba jest już w zespole spisowym');
+    await assertMembers(tx, [userId]);
+    await tx.sessionMember.create({ data: { sessionId, userId } });
+    await recordEvent(tx, {
+      actorId: actor.id, type: 'SESSION_MEMBER_ADDED', entityType: 'SESSION', entityId: sessionId,
+      after: { userId }, context: { sessionId },
+    });
+  });
+}
+
+export type SessionRow = {
+  id: string;
+  name: string;
+  scope: SessionScope;
+  status: SessionStatus;
+  /** „Budynek / pokój, …” albo „Dział: nazwa”. */
+  scopeLabel: string;
+  expected: number;
+  members: number;
+  createdAt: Date;
+  closedAt: Date | null;
+};
+
+const roomLabel = (r: { name: string; building: { name: string } | null }) =>
+  r.building ? `${r.building.name} / ${r.name}` : r.name;
+
+/** Technik i Admin: wszystkie sesje; pozostali: tylko te, w których są w zespole. */
+export async function listSessions(actor: Actor): Promise<SessionRow[]> {
+  requireRole(actor, 'ADMIN', 'TECHNICIAN', 'USER', 'AUDITOR');
+  const staff = actor.role === 'ADMIN' || actor.role === 'TECHNICIAN';
+  const sessions = await prisma.inventorySession.findMany({
+    where: staff ? {} : { members: { some: { userId: actor.id } } },
+    include: {
+      department: { select: { name: true } },
+      rooms: { include: { room: { include: { building: true } } }, orderBy: { room: { name: 'asc' } } },
+      _count: { select: { expected: true, members: true } },
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 200,
+  });
+  return sessions.map((s) => ({
+    id: s.id,
+    name: s.name,
+    scope: s.scope,
+    status: s.status,
+    scopeLabel:
+      s.scope === 'DEPARTMENT'
+        ? `Dział: ${s.department?.name ?? '—'}`
+        : s.rooms.slice(0, 3).map((r) => roomLabel(r.room)).join(', ') +
+          (s.rooms.length > 3 ? ` i ${s.rooms.length - 3} innych` : ''),
+    expected: s._count.expected,
+    members: s._count.members,
+    createdAt: s.createdAt,
+    closedAt: s.closedAt,
+  }));
+}
+
+export type SessionFormOptions = {
+  rooms: { id: string; label: string; building: string | null }[];
+  departments: { id: string; label: string }[];
+  people: { id: string; label: string }[];
+};
+
+/** Opcje formularza nowej sesji: pokoje do spisania, działy i osoby do zespołu. */
+export async function getSessionFormOptions(actor: Actor): Promise<SessionFormOptions> {
+  requireRole(actor, ...STAFF);
+  const [rooms, departments, people] = await Promise.all([
+    prisma.room.findMany({
+      where: { kind: { not: 'OFFSITE' } },
+      include: { building: true },
+      orderBy: [{ building: { name: 'asc' } }, { name: 'asc' }],
+    }),
+    prisma.department.findMany({ orderBy: { name: 'asc' } }),
+    prisma.user.findMany({
+      where: { isActive: true },
+      include: { department: true },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+    }),
+  ]);
+  return {
+    rooms: rooms.map((r) => ({ id: r.id, label: roomLabel(r), building: r.building?.name ?? null })),
+    departments: departments.map((d) => ({ id: d.id, label: d.name })),
+    people: people.map((p) => ({
+      id: p.id,
+      label: `${p.lastName} ${p.firstName}${p.department ? ` (${p.department.name})` : p.company ? ` (${p.company})` : ''}`,
+    })),
+  };
+}
