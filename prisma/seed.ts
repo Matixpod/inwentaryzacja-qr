@@ -236,8 +236,9 @@ export async function seed(prisma: PrismaClient): Promise<void> {
 // Uruchomienie z wiersza poleceń: `npm run db:seed`.
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('prisma/seed.ts')) {
   void (async () => {
-    // Na bazie produkcyjnej dane demo wymagają świadomej zgody.
-    if (process.env.NODE_ENV === 'production' && process.env.SEED_DEMO !== '1') {
+    // Dane demo zakładają m.in. profil Admina: zawsze wymagają świadomej zgody, na każdej bazie.
+    // Profile nie mają kont Auth0; łączy je dopiero scripts/create-demo-auth0-users.ts.
+    if (process.env.SEED_DEMO !== '1') {
       console.error('Odmowa: ustaw SEED_DEMO=1, żeby założyć dane demonstracyjne na tej bazie.');
       process.exit(1);
     }

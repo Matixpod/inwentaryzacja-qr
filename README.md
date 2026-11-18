@@ -29,6 +29,9 @@ npm test             # testy jednostkowe i integracyjne (Vitest, baza testowa)
 npm run lint
 ```
 
+Dane demonstracyjne (300 sztuk sprzętu, 41 osób): `SEED_DEMO=1 npm run db:seed`, w PowerShellu
+`$env:SEED_DEMO='1'; npm run db:seed`. Wdrożenie: `docs/wdrozenie.md`.
+
 Testy korzystają zawsze z bazy z pliku `.env.test`, niezależnie od `.env`.
 
 W Windows polecenia `npm test` i `npx vitest` uruchamiaj z PowerShella lub cmd. W Git Bash Vitest nie rozpoznaje ścieżek w postaci `/c/...` i kończy się błędem.
