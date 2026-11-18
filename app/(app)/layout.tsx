@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation';
+import { BottomNav } from '@/components/layout/BottomNav';
 import { NavLinks } from '@/components/layout/NavLinks';
 import { getActor, type Actor } from '@/server/auth/actor';
-import { navigationFor } from '@/server/auth/navigation';
+import { mobileNavigationFor, navigationFor } from '@/server/auth/navigation';
 import { prisma } from '@/server/db';
 import { DomainError } from '@/server/domain/errors';
 import { ROLE_LABELS } from '@/server/domain/labels';
@@ -31,7 +32,7 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           <span className="font-heading text-xl tracking-[-0.02em] text-graphite">
             Ewidencja sprzętu
           </span>
-          <div className="order-3 w-full lg:order-none lg:w-auto lg:flex-1">
+          <div className="hidden lg:block lg:flex-1">
             <NavLinks items={navigationFor(actor.role)} />
           </div>
           <div className="ml-auto flex items-center gap-4 text-sm">
@@ -51,9 +52,10 @@ export default async function AppLayout({ children }: LayoutProps<'/'>) {
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-8 md:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-6 pb-28 md:px-6 lg:px-8 lg:py-8">
         {children}
       </main>
+      <BottomNav {...mobileNavigationFor(actor.role)} />
     </>
   );
 }
