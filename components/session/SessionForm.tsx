@@ -141,7 +141,7 @@ export function SessionForm({ options, initialRoomId, action }: Props) {
             {people.map((p) => (
               <label key={p.id} className={checkClass}>
                 <input
-                  type="checkbox" className="size-4 accent-[#202020]"
+                  type="checkbox" className="size-4 accent-[#202020]" value={p.id}
                   checked={values.memberIds.includes(p.id)}
                   onChange={() => set('memberIds', toggle(values.memberIds, p.id))}
                 />

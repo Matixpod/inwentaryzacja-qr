@@ -229,12 +229,18 @@ export async function getSessionFormOptions(actor: Actor): Promise<SessionFormOp
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
     }),
   ]);
+  const base = (p: (typeof people)[number]) =>
+    `${p.lastName} ${p.firstName}${p.department ? ` (${p.department.name})` : p.company ? ` (${p.company})` : ''}`;
+  // Imiennicy (także w tym samym dziale) muszą dać się odróżnić: dopisujemy adres e-mail.
+  const seen = new Map<string, number>();
+  for (const p of people) seen.set(base(p), (seen.get(base(p)) ?? 0) + 1);
+
   return {
     rooms: rooms.map((r) => ({ id: r.id, label: roomLabel(r), building: r.building?.name ?? null })),
     departments: departments.map((d) => ({ id: d.id, label: d.name })),
     people: people.map((p) => ({
       id: p.id,
-      label: `${p.lastName} ${p.firstName}${p.department ? ` (${p.department.name})` : p.company ? ` (${p.company})` : ''}`,
+      label: (seen.get(base(p)) ?? 0) > 1 ? `${base(p)} · ${p.email}` : base(p),
     })),
   };
 }

@@ -4,6 +4,7 @@ import { requireRole } from '@/server/auth/guards';
 import { prisma } from '@/server/db';
 import { DomainError } from '@/server/domain/errors';
 import { parseScannedText } from '@/server/qr/codes';
+import { findEquipmentByInventoryNumber } from '@/server/qr/lookup';
 import { toEquipmentRow, type EquipmentRow } from './equipment';
 
 // Rozpoznanie zeskanowanego albo ręcznie wpisanego tekstu poza sesją
@@ -17,7 +18,6 @@ export type ResolveResult =
   | { kind: 'unknown' };
 
 const UNKNOWN: ResolveResult = { kind: 'unknown' };
-const MAX_INVENTORY_NUMBER = 50;
 
 /**
  * Nigdy nie zgłasza błędu z powodu treści skanu: kod Wi-Fi, obcy adres czy
@@ -30,18 +30,13 @@ export async function resolveCode(actor: Actor, raw: string): Promise<ResolveRes
 
   const staff = actor.role === 'ADMIN' || actor.role === 'TECHNICIAN';
   const code = parseScannedText(raw);
-  const typed = raw.trim();
 
   const equipment =
     (code
       ? await prisma.equipment.findUnique({ where: { qrCode: code } })
       : null) ??
     // Ręczne wpisanie numeru inwentarzowego (np. uszkodzona naklejka).
-    (typed.length > 0 && typed.length <= MAX_INVENTORY_NUMBER
-      ? await prisma.equipment.findFirst({
-          where: { inventoryNumber: { equals: typed, mode: 'insensitive' } },
-        })
-      : null);
+    (await findEquipmentByInventoryNumber(prisma, raw));
 
   if (equipment) {
     if (staff || equipment.holderId === actor.id) return { kind: 'equipment', id: equipment.id };

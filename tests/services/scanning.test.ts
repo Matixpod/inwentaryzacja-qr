@@ -166,6 +166,34 @@ describe('scanInSession', () => {
     expect(await scans()).toEqual([]);
   });
 
+  it('numery różniące się tylko wielkością liter: dokładny wygrywa, niejednoznaczny nie zgaduje', async () => {
+    const upper = await makeEquipment({ name: 'Wielkie', inventoryNumber: 'AMB/0001', roomId: room214.id, status: 'IN_USE' });
+    await makeEquipment({ name: 'Małe', inventoryNumber: 'amb/0001', roomId: room214.id, status: 'IN_USE' });
+    const manualScan = (rawText: string) =>
+      scanInSession(asTomek(), session.id, { rawText, roomId: room214.id, manual: true });
+    expect((await manualScan('AMB/0001')).equipment?.id).toBe(upper.id);
+    // „Amb/0001” pasuje do dwóch egzemplarzy: system nie wybiera za człowieka.
+    const ambiguous = await manualScan('Amb/0001');
+    expect(ambiguous.result).toBe('UNKNOWN_CODE');
+    expect(ambiguous.equipment).toBeUndefined();
+  });
+
+  it('DEPARTMENT: „Poza siedzibą” i nieistniejący pokój nie mogą być miejscem skanu', async () => {
+    const dept = await createSession(tech, {
+      name: 'Dział', scope: 'DEPARTMENT', departmentId: developers, memberIds: [tomek.id],
+    }).catch(() => null);
+    // Dział bez sprzętu nie da sesji: zakładamy ją dopiero ze sprzętem Marka.
+    expect(dept).toBeNull();
+    const marekLaptop = await makeEquipment({ name: 'Laptop Marka', categoryId: laptop.categoryId });
+    await assignEquipment(tech, { equipmentId: marekLaptop.id, userId: marek.id, offsite: true, conditionOut: 'ok' });
+    const s = await createSession(tech, { name: 'Dział', scope: 'DEPARTMENT', departmentId: developers, memberIds: [tomek.id] });
+    const at = (roomId: string) => scanInSession(asTomek(), s.id, { rawText: marekLaptop.qrCode, roomId, manual: false });
+    await expect(at('room_offsite')).rejects.toMatchObject(code('VALIDATION'));
+    await expect(at('nie-ma')).rejects.toMatchObject(code('NOT_FOUND'));
+    expect(await prisma.scan.count({ where: { sessionId: s.id } })).toBe(0);
+    expect((await at(room300.id)).result).toBe('MATCH');
+  });
+
   it('DEPARTMENT: skan bez pokoju jest zgodny', async () => {
     const marekLaptop = await makeEquipment({ name: 'Laptop Marka', categoryId: laptop.categoryId });
     await assignEquipment(tech, { equipmentId: marekLaptop.id, userId: marek.id, offsite: true, conditionOut: 'ok' });
@@ -217,6 +245,7 @@ describe('resolveSessionRoom (bieżący pokój)', () => {
 
   it('ROOMS: pokój spoza sesji → VALIDATION; nie-członek → FORBIDDEN', async () => {
     await expect(resolveSessionRoom(asTomek(), session.id, room300.qrCode)).rejects.toMatchObject(code('VALIDATION'));
+    await expect(resolveSessionRoom(asTomek(), session.id, 'PZASEDZ')).rejects.toMatchObject(code('VALIDATION'));
     await expect(resolveSessionRoom(actorOf(marek), session.id, room214.qrCode)).rejects.toMatchObject(code('FORBIDDEN'));
   });
 });

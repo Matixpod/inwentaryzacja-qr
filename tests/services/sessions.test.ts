@@ -255,4 +255,13 @@ describe('getSessionFormOptions', () => {
     expect(options.people.map((p) => p.id)).toContain(tomek.id);
     await expect(getSessionFormOptions(actorOf(anna))).rejects.toMatchObject(code('FORBIDDEN'));
   });
+
+  it('osoby o tym samym imieniu i nazwisku są rozróżnione adresem e-mail', async () => {
+    const twin = await makeUser({ firstName: 'Tomasz', lastName: 'Wójcik', email: 'drugi.tomasz@firma.test' });
+    const labels = (await getSessionFormOptions(tech)).people;
+    expect(labels.find((p) => p.id === twin.id)?.label).toBe('Wójcik Tomasz · drugi.tomasz@firma.test');
+    expect(labels.find((p) => p.id === tomek.id)?.label).toBe(`Wójcik Tomasz · ${tomek.email}`);
+    // Osoba bez imiennika zostaje bez adresu.
+    expect(labels.find((p) => p.id === anna.id)?.label).toBe('Kowalska Anna (Księgowość)');
+  });
 });

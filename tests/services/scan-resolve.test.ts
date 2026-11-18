@@ -32,6 +32,18 @@ beforeEach(async () => {
   monitor = await makeEquipment({ name: 'Monitor LG', inventoryNumber: 'IT/2026/0200' });
 });
 
+describe('resolveCode: numer inwentarzowy różniący się wielkością liter', () => {
+  it('dokładny numer wygrywa, niejednoznaczny daje unknown', async () => {
+    await resetDb();
+    const tech = actorOf(await makeUser({ role: 'TECHNICIAN' }));
+    const upper = await makeEquipment({ inventoryNumber: 'AMB/0001' });
+    const lower = await makeEquipment({ inventoryNumber: 'amb/0001' });
+    expect(await resolveCode(tech, 'AMB/0001')).toEqual({ kind: 'equipment', id: upper.id });
+    expect(await resolveCode(tech, 'amb/0001')).toEqual({ kind: 'equipment', id: lower.id });
+    expect(await resolveCode(tech, 'Amb/0001')).toEqual({ kind: 'unknown' });
+  });
+});
+
 describe('resolveCode', () => {
   it('Technik: kod sprzętu, pełny adres z kodu QR i kod pomieszczenia', async () => {
     expect(await resolveCode(tech, laptop.qrCode)).toEqual({ kind: 'equipment', id: laptop.id });

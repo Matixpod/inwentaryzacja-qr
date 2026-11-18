@@ -7,13 +7,13 @@ import { prisma, type Tx } from '@/server/db';
 import { DomainError } from '@/server/domain/errors';
 import { COUNTED_RESULTS, classifyScan } from '@/server/domain/scan-classify';
 import { parseScannedText } from '@/server/qr/codes';
+import { findEquipmentByInventoryNumber } from '@/server/qr/lookup';
 import { lockEquipment } from './session-lock';
 
 // Skanowanie w sesji inwentaryzacyjnej (projekt systemu, §9.4).
 // Skanować może wyłącznie członek zespołu otwartej sesji; rola nie ma znaczenia.
 
 const MAX_RAW = 300;
-const MAX_INVENTORY_NUMBER = 50;
 
 export type ScanFeedback = {
   scanId: string;
@@ -71,6 +71,7 @@ export async function resolveSessionRoom(
   if (!code) return null;
   const room = await prisma.room.findUnique({ where: { qrCode: code }, include: { building: true } });
   if (!room) return null;
+  if (room.kind === 'OFFSITE') throw new DomainError('VALIDATION', '„Poza siedzibą” nie może być miejscem skanu');
   const session = await prisma.inventorySession.findUniqueOrThrow({
     where: { id: sessionId },
     select: { scope: true, rooms: { where: { roomId: room.id }, select: { roomId: true } } },
@@ -95,9 +96,7 @@ async function findEquipment(rawText: string, manual: boolean): Promise<Equipmen
     if (byCode) return byCode;
   }
   // Numer inwentarzowy tylko przy ręcznym wpisaniu (uszkodzona naklejka).
-  const typed = rawText.trim();
-  if (!manual || typed.length === 0 || typed.length > MAX_INVENTORY_NUMBER) return null;
-  return prisma.equipment.findFirst({ where: { inventoryNumber: { equals: typed, mode: 'insensitive' } } });
+  return manual ? findEquipmentByInventoryNumber(prisma, rawText) : null;
 }
 
 type Prior = { by: string; at: Date; roomId: string | null; roomName: string | null };
@@ -145,9 +144,13 @@ export async function scanInSession(
     }
   }
   const scannedRoom = input.roomId
-    ? await prisma.room.findUnique({ where: { id: input.roomId }, select: { id: true, name: true } })
+    ? await prisma.room.findUnique({ where: { id: input.roomId }, select: { id: true, name: true, kind: true } })
     : null;
   if (input.roomId && !scannedRoom) throw new DomainError('NOT_FOUND', 'Nie znaleziono pomieszczenia');
+  // „Poza siedzibą” to lokalizacja wirtualna: fizyczny skan nie może się tam odbyć.
+  if (scannedRoom?.kind === 'OFFSITE') {
+    throw new DomainError('VALIDATION', '„Poza siedzibą” nie może być miejscem skanu');
+  }
 
   const found = await findEquipment(rawText, manual);
 
