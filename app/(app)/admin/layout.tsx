@@ -8,6 +8,7 @@ const SECTIONS = [
   { href: '/admin/dzialy', label: 'Działy' },
   { href: '/admin/kategorie', label: 'Kategorie' },
   { href: '/admin/uzytkownicy', label: 'Użytkownicy' },
+  { href: '/admin/import', label: 'Import sprzętu' },
 ];
 
 export default async function AdminLayout({ children }: LayoutProps<'/admin'>) {

@@ -37,3 +37,25 @@ describe('generateCode', () => {
     ).rejects.toThrow(/kodu QR/);
   });
 });
+
+describe('generateCodes (hurtowo, dla importu)', () => {
+  it('zwraca żądaną liczbę różnych, wolnych kodów', async () => {
+    const { generateCodes } = await import('@/server/qr/codes');
+    const codes = await prisma.$transaction((tx) => generateCodes(tx, 300));
+    expect(codes).toHaveLength(300);
+    expect(new Set(codes).size).toBe(300);
+    expect(codes.every((c) => /^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{7}$/.test(c))).toBe(true);
+  });
+
+  it('pomija kody zajęte w bazie i powtórzone w losowaniu', async () => {
+    const { generateCodes } = await import('@/server/qr/codes');
+    const queue = ['MAGAZYN', 'AAAAAA2', 'AAAAAA2', 'SERW2CE', 'AAAAAA3', 'AAAAAA4'];
+    const codes = await prisma.$transaction((tx) => generateCodes(tx, 3, () => queue.shift()!));
+    expect(codes).toEqual(['AAAAAA2', 'AAAAAA3', 'AAAAAA4']);
+  });
+
+  it('gdy nie da się wylosować wolnych kodów, zgłasza błąd', async () => {
+    const { generateCodes } = await import('@/server/qr/codes');
+    await expect(prisma.$transaction((tx) => generateCodes(tx, 2, () => 'MAGAZYN'))).rejects.toThrow(/kod/);
+  });
+});

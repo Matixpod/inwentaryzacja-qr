@@ -35,6 +35,32 @@ export async function generateCode(tx: Tx, draw: () => string = randomCode): Pro
   throw new Error(`Nie udało się wylosować wolnego kodu QR w ${MAX_ATTEMPTS} próbach`);
 }
 
+/**
+ * Wiele wolnych kodów naraz (import): jedno zapytanie na rundę zamiast dwóch
+ * na każdy kod. Kody są różne między sobą i wolne wśród sprzętu i pomieszczeń.
+ */
+export async function generateCodes(tx: Tx, count: number, draw: () => string = randomCode): Promise<string[]> {
+  const free: string[] = [];
+  for (let round = 0; round < MAX_ATTEMPTS && free.length < count; round += 1) {
+    const candidates = new Set<string>();
+    for (let i = free.length; i < count; i += 1) {
+      const code = draw();
+      if (!free.includes(code)) candidates.add(code);
+    }
+    const list = [...candidates];
+    const [equipment, rooms] = await Promise.all([
+      tx.equipment.findMany({ where: { qrCode: { in: list } }, select: { qrCode: true } }),
+      tx.room.findMany({ where: { qrCode: { in: list } }, select: { qrCode: true } }),
+    ]);
+    const taken = new Set([...equipment, ...rooms].map((x) => x.qrCode));
+    free.push(...list.filter((code) => !taken.has(code)));
+  }
+  if (free.length < count) {
+    throw new Error(`Nie udało się wylosować ${count} wolnych kodów QR w ${MAX_ATTEMPTS} rundach`);
+  }
+  return free.slice(0, count);
+}
+
 const CODE_PATTERN = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 /** Dłuższy tekst na pewno nie jest naszym kodem ani adresem; nie warto go analizować. */
 const MAX_SCAN_LENGTH = 300;

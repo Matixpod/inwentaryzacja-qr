@@ -48,6 +48,22 @@ export async function recordEvent(tx: Tx, e: AuditInput): Promise<void> {
   });
 }
 
+/** Wiele zdarzeń jednym poleceniem (import): te same zasady co `recordEvent`. */
+export async function recordEvents(tx: Tx, events: AuditInput[]): Promise<void> {
+  if (events.length === 0) return;
+  await tx.auditEvent.createMany({
+    data: events.map((e) => ({
+      actorId: e.actorId,
+      type: e.type,
+      entityType: e.entityType,
+      entityId: e.entityId,
+      before: toJson(e.before),
+      after: toJson(e.after),
+      context: toJson(e.context),
+    })),
+  });
+}
+
 /** Wiersz historii w postaci dla interfejsu, raportów i eksportu. */
 export type AuditRow = {
   id: string;
