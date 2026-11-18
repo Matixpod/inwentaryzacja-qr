@@ -131,7 +131,7 @@ test.describe('Użytkownik', () => {
   test('widzi tylko własne sprawy', async ({ page }) => {
     await page.goto('/');
     const nav = page.getByRole('navigation', { name: 'Nawigacja główna' });
-    await expect(nav.getByRole('link')).toHaveText(['Pulpit', 'Mój sprzęt', 'Skanuj']);
+    await expect(nav.getByRole('link')).toHaveText(['Pulpit', 'Mój sprzęt', 'Skanuj', 'Zgłoszenia']);
     await expect(page.getByText('Twoja rola w systemie: Użytkownik.')).toBeVisible();
 
     await page.goto('/admin');

@@ -79,7 +79,7 @@ export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[
         </p>
       )}
 
-      <div className="mb-5">
+      <div className="mb-5 flex flex-wrap gap-2">
         <EquipmentActions
           actions={card.actions}
           currentRoomId={card.room.id}
@@ -89,6 +89,17 @@ export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[
           rooms={options.rooms}
           action={equipmentOperationAction.bind(null, card.id)}
         />
+        {/* Naprawa i zaginięcie idą przez zgłoszenie (§7.2), stąd odnośniki zamiast okien. */}
+        {card.actions.includes('REPORT_FAILURE') && (
+          <Link href={`/zgloszenia/nowe?sprzet=${card.id}&typ=awaria`} className={buttonVariants({ variant: 'outline' })}>
+            Zgłoś awarię
+          </Link>
+        )}
+        {card.actions.includes('REPORT_LOSS') && (
+          <Link href={`/zgloszenia/nowe?sprzet=${card.id}&typ=zaginiecie`} className={buttonVariants({ variant: 'outline' })}>
+            Zgłoś zaginięcie
+          </Link>
+        )}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
@@ -125,7 +136,9 @@ export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[
           {card.openTicket && (
             <Card title="Otwarte zgłoszenie">
               <p className="text-[15px]">
-                <span className="font-mono text-[14px]">{card.openTicket.number}</span>
+                <Link href={`/zgloszenia/${card.openTicket.id}`} className="font-mono text-[14px] underline underline-offset-4">
+                  {card.openTicket.number}
+                </Link>
                 {' · '}{TICKET_TYPE_LABELS[card.openTicket.type]}
                 {' · '}{TICKET_STAGE_LABELS[card.openTicket.stage]}
               </p>

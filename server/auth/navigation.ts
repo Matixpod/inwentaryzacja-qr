@@ -8,9 +8,11 @@ const OWN: NavItem[] = [
   { label: 'Skanuj', href: '/skanuj' },
 ];
 
+const TICKETS: NavItem = { label: 'Zgłoszenia', href: '/zgloszenia' };
+
 const STAFF: NavItem[] = [
   { label: 'Sprzęt', href: '/sprzet' },
-  { label: 'Zgłoszenia', href: '/zgloszenia' },
+  TICKETS,
   { label: 'Inwentaryzacja', href: '/inwentaryzacja' },
   { label: 'Szukaj', href: '/szukaj' },
 ];
@@ -22,7 +24,7 @@ const ADMIN: NavItem[] = [
 
 /** Kolejność w dolnym pasku telefonu: skaner pośrodku (DESIGN.md, sekcja 5). */
 const BAR_STAFF = ['/', '/sprzet', '/skanuj', '/zgloszenia'];
-const BAR_OWN = ['/', '/skanuj', '/moj-sprzet'];
+const BAR_OWN = ['/', '/moj-sprzet', '/skanuj', '/zgloszenia'];
 
 /**
  * Nawigacja na telefonie: do czterech pozycji w dolnym pasku, pozostałe
@@ -49,7 +51,8 @@ export function navigationFor(role: Role): NavItem[] {
         { label: 'Skanuj', href: '/skanuj' },
       ];
     case 'USER':
-      return OWN;
+      // Użytkownik widzi tu własne zgłoszenia, obsługa: całą kolejkę.
+      return [...OWN, TICKETS];
     case 'TECHNICIAN':
       return [...OWN, ...STAFF];
     case 'ADMIN':

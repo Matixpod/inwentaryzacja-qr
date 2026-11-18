@@ -95,7 +95,7 @@ test.describe.serial('mój sprzęt', () => {
     await page.goto('/moj-sprzet');
     const nav = page.getByRole('navigation', { name: 'Nawigacja główna' });
     await expect(nav).toHaveCount(1);
-    await expect(nav.getByRole('link')).toHaveText(['Pulpit', 'Skanuj', 'Mój sprzęt']);
+    await expect(nav.getByRole('link')).toHaveText(['Pulpit', 'Mój sprzęt', 'Skanuj', 'Zgłoszenia']);
     await expect(nav.getByRole('link', { name: 'Mój sprzęt' })).toHaveAttribute('aria-current', 'page');
     await nav.getByRole('link', { name: 'Skanuj' }).click();
     await expect(page).toHaveURL(/\/skanuj$/);

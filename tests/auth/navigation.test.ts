@@ -5,8 +5,8 @@ describe('mobileNavigationFor (dolny pasek na telefonie)', () => {
   const bar = (role: Parameters<typeof navigationFor>[0]) => mobileNavigationFor(role).bar.map((i) => i.label);
   const more = (role: Parameters<typeof navigationFor>[0]) => mobileNavigationFor(role).more.map((i) => i.label);
 
-  it('Użytkownik: trzy pozycje, „Skanuj” pośrodku, nic w „Więcej”', () => {
-    expect(bar('USER')).toEqual(['Pulpit', 'Skanuj', 'Mój sprzęt']);
+  it('Użytkownik: cztery pozycje, nic w „Więcej”', () => {
+    expect(bar('USER')).toEqual(['Pulpit', 'Mój sprzęt', 'Skanuj', 'Zgłoszenia']);
     expect(more('USER')).toEqual([]);
   });
 
@@ -38,7 +38,7 @@ const labels = (role: Parameters<typeof navigationFor>[0]) => navigationFor(role
 
 describe('navigationFor', () => {
   it('Użytkownik widzi tylko własne sprawy', () => {
-    expect(labels('USER')).toEqual(['Pulpit', 'Mój sprzęt', 'Skanuj']);
+    expect(labels('USER')).toEqual(['Pulpit', 'Mój sprzęt', 'Skanuj', 'Zgłoszenia']);
   });
 
   it('Inwentaryzacja: tylko sesje i skaner', () => {

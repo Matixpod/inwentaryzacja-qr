@@ -95,7 +95,8 @@ export function EquipmentActions(props: Props) {
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      {/* `contents`: przyciski układa kontener karty, razem z odnośnikami zgłoszeń. */}
+      <div className="contents">
         {available.map((o) => (
           <Button
             key={o}
