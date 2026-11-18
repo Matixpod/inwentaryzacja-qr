@@ -1,0 +1,140 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { StatusBadge } from '@/components/equipment/StatusBadge';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { buttonVariants } from '@/components/ui/button';
+import { formatDate, formatDateOnly, formatDateTime, formatMoney } from '@/lib/format';
+import { getActor } from '@/server/auth/actor';
+import { DomainError } from '@/server/domain/errors';
+import {
+  CONFIRMATION_LABELS, MOBILITY_LABELS, TICKET_STAGE_LABELS, TICKET_TYPE_LABELS,
+} from '@/server/domain/labels';
+import { getEquipmentCard } from '@/server/services/equipment';
+
+export const metadata: Metadata = { title: 'Karta sprzętu' };
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-[13px] font-medium text-slate">{label}</dt>
+      <dd className="mt-0.5 text-[15px] text-graphite">{children}</dd>
+    </div>
+  );
+}
+
+function Card({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-lg border border-mist bg-canvas">
+      <header className="border-b border-mist px-4 py-3 md:px-5">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {subtitle && <p className="text-xs text-slate">{subtitle}</p>}
+      </header>
+      <div className="p-4 md:p-5">{children}</div>
+    </section>
+  );
+}
+
+export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[id]'>) {
+  const { id } = await params;
+  const actor = await getActor();
+  let card;
+  try {
+    card = await getEquipmentCard(actor, id);
+  } catch (e) {
+    if (e instanceof DomainError && e.code === 'NOT_FOUND') notFound();
+    if (e instanceof DomainError && e.code === 'FORBIDDEN') {
+      return <PageHeader title="Brak uprawnień" description="Pełna karta sprzętu jest dostępna dla Technika i Admina." />;
+    }
+    throw e;
+  }
+
+  return (
+    <>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-[14px] text-steel">{card.inventoryNumber}</p>
+          <h1 className="mt-1 font-heading text-[26px] leading-8 tracking-[-0.02em] md:text-[32px] md:leading-[38px]">
+            {card.name}
+          </h1>
+          <div className="mt-2"><StatusBadge status={card.status} /></div>
+        </div>
+        {card.status !== 'DISPOSED' && (
+          <Link href={`/sprzet/${card.id}/edytuj`} className={buttonVariants({ variant: 'outline' })}>
+            Edytuj dane
+          </Link>
+        )}
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
+        <div className="grid content-start gap-5">
+          <Card title="Dane">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
+              <Field label="Kategoria">{card.category.name} ({MOBILITY_LABELS[card.category.mobility]})</Field>
+              <Field label="Numer seryjny"><span className="font-mono text-[14px]">{card.serialNumber ?? '—'}</span></Field>
+              <Field label="Kod QR"><span className="font-mono text-[14px]">{card.qrCode}</span></Field>
+              <Field label="Pomieszczenie">
+                {card.room.building ? `${card.room.building} / ${card.room.name}` : card.room.name}
+              </Field>
+              <Field label="Posiadacz">
+                {card.holder ? (
+                  <>
+                    {card.holder.name}
+                    {card.holder.department && <span className="block text-[13px] text-slate">{card.holder.department}</span>}
+                  </>
+                ) : '—'}
+              </Field>
+              <Field label="Data zakupu">{card.purchaseDate ? formatDateOnly(card.purchaseDate) : '—'}</Field>
+              <Field label="Wartość">{card.value ? formatMoney(card.value) : '—'}</Field>
+            </dl>
+          </Card>
+
+          {card.openTicket && (
+            <Card title="Otwarte zgłoszenie">
+              <p className="text-[15px]">
+                <span className="font-mono text-[14px]">{card.openTicket.number}</span>
+                {' · '}{TICKET_TYPE_LABELS[card.openTicket.type]}
+                {' · '}{TICKET_STAGE_LABELS[card.openTicket.stage]}
+              </p>
+            </Card>
+          )}
+
+          <Card title="Przypisania" subtitle="Historia posiadaczy z numerami protokołów">
+            {card.assignments.length === 0 ? (
+              <p className="text-[15px] text-steel">Ten sprzęt nie był jeszcze nikomu wydany.</p>
+            ) : (
+              <ul className="grid gap-3">
+                {card.assignments.map((a) => (
+                  <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[15px]">
+                    <span className="font-medium">{a.user}</span>
+                    <span className="text-steel tabular-nums">
+                      {formatDate(a.startedAt)} – {a.endedAt ? formatDate(a.endedAt) : 'trwa'}
+                    </span>
+                    <span className="w-full text-[13px] text-slate">
+                      Protokół <span className="font-mono">{a.protocolNumber}</span>
+                      {a.returnProtocolNumber && <> · zwrot <span className="font-mono">{a.returnProtocolNumber}</span></>}
+                      {' · '}{CONFIRMATION_LABELS[a.confirmation]}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        <Card title="Historia" subtitle="Rejestr zdarzeń: najnowsze na górze">
+          <ol className="grid gap-4">
+            {card.timeline.map((t) => (
+              <li key={t.id} className="border-l-2 border-mist pl-3">
+                <p className="text-[15px] font-medium">{t.label}</p>
+                <p className="text-[13px] text-slate tabular-nums">
+                  {formatDateTime(t.at)} · {t.actor ?? 'system'}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      </div>
+    </>
+  );
+}
