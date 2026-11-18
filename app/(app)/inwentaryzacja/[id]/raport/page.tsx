@@ -66,6 +66,12 @@ export default async function DiscrepancyReportPage({ params }: PageProps<'/inwe
         />
       </div>
 
+      <p className="mb-5 flex flex-wrap gap-x-5 gap-y-2">
+        <a href={`/api/pdf/sessions/${session.id}/sheet`} target="_blank" rel="noopener" className="text-[15px] underline underline-offset-4">Arkusz spisu z natury (PDF)</a>
+        <a href={`/api/pdf/sessions/${session.id}/discrepancies`} target="_blank" rel="noopener" className="text-[15px] underline underline-offset-4">Raport różnic (PDF)</a>
+        <a href={`/api/csv/session-${session.id}`} download className="text-[15px] underline underline-offset-4">Lista pozycji (CSV)</a>
+      </p>
+
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
         <Tile label="Zgodne" value={counts.MATCH + counts.MATCH_REMOTE} note={counts.MATCH_REMOTE > 0 ? `w tym zdalnie: ${counts.MATCH_REMOTE}` : undefined} />
         <Tile label="Braki" value={counts.MISSING} note={counts.OPTIONAL_NOT_SCANNED > 0 ? `nieobowiązkowe niezeskanowane: ${counts.OPTIONAL_NOT_SCANNED}` : undefined} />

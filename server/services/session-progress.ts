@@ -36,7 +36,7 @@ const roomLabel = (r: { name: string; building: { name: string } | null }) =>
  * Dostęp do podglądu: Technik i Admin zawsze, pozostali tylko jako członkowie
  * zespołu tej sesji (także po jej zamknięciu: zespół ogląda wynik swojej pracy).
  */
-async function requireSessionAccess(actor: Actor, sessionId: string) {
+export async function requireSessionAccess(actor: Actor, sessionId: string) {
   requireRole(actor, 'ADMIN', 'TECHNICIAN', 'USER', 'AUDITOR');
   const session = await prisma.inventorySession.findUnique({
     where: { id: sessionId },

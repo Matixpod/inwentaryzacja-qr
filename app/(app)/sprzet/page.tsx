@@ -139,7 +139,11 @@ export default async function EquipmentListPage({ searchParams }: PageProps<'/sp
             // Zwykły formularz GET: zaznaczone pozycje trafiają do adresu arkusza naklejek, bez JavaScriptu.
             <form action="/api/pdf/labels" method="get" target="_blank">
               <div className="mb-3 hidden items-center justify-between gap-3 md:flex">
-                <p className="text-[13px] text-slate">Zaznacz sprzęt, aby wydrukować naklejki (24 na arkusz A4).</p>
+                <p className="text-[13px] text-slate">
+                  Zaznacz sprzęt, aby wydrukować naklejki (24 na arkusz A4). Zestawienia CSV:{' '}
+                  <a href="/api/csv/by-department" download className="underline underline-offset-4">według działu</a>,{' '}
+                  <a href="/api/csv/by-person" download className="underline underline-offset-4">według osoby</a>.
+                </p>
                 <Button type="submit" variant="outline">Drukuj naklejki</Button>
               </div>
               {/* Telefon: lista kart. */}

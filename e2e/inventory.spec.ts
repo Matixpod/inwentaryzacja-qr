@@ -186,6 +186,14 @@ test.describe.serial('inwentaryzacja', () => {
     await expect(chair).toContainText('Oznacz jako zagubiony ·');
     await expect(page.getByText('Wszystkie pozycje rozstrzygnięte.')).toBeVisible();
 
+    // Dokumenty zamkniętej sesji.
+    const sheet = await page.request.get(`/api/pdf/sessions/${sessionUrl.split('/').pop()}/sheet`);
+    expect(sheet.status()).toBe(200);
+    expect((await sheet.body()).subarray(0, 5).toString()).toBe('%PDF-');
+    expect((await page.request.get(`/api/pdf/sessions/${sessionUrl.split('/').pop()}/discrepancies`)).status()).toBe(200);
+    const csv = await page.request.get(`/api/csv/session-${sessionUrl.split('/').pop()}`);
+    expect(await csv.text()).toContain('Zgodny (fizycznie)');
+
     await page.goto('/zgloszenia?typ=zaginiecie');
     const ticket = page.getByRole('link', { name: /Fotel E2E INW/ });
     await expect(ticket).toContainText('Przyjęte');

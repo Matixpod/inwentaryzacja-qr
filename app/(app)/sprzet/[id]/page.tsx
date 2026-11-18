@@ -185,6 +185,9 @@ export default async function EquipmentCardPage({ params }: PageProps<'/sprzet/[
         </div>
 
         <Card title="Historia" subtitle="Rejestr zdarzeń: najnowsze na górze">
+          <a href={`/api/csv/history-${card.id}`} download className="mb-4 block text-[13px] text-steel underline underline-offset-4">
+            Pobierz historię (CSV)
+          </a>
           <ol className="grid gap-4">
             {card.timeline.map((t) => (
               <li key={t.id} className="border-l-2 border-mist pl-3">

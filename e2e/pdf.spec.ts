@@ -76,3 +76,25 @@ test('niezalogowany nie pobiera dokumentów', async ({ browser }) => {
   expect(response.headers()['content-type'] ?? '').not.toContain('application/pdf');
   await context.close();
 });
+
+test('zestawienia CSV: obsługa pobiera, Użytkownik nie', async ({ browser }) => {
+  const staff = await browser.newContext({ storageState: authFile('technician') });
+  const byPerson = await staff.request.get('/api/csv/by-person');
+  expect(byPerson.status()).toBe(200);
+  expect(byPerson.headers()['content-type']).toContain('text/csv');
+  const body = await byPerson.body();
+  // BOM i polski nagłówek: plik otwiera się poprawnie w Excelu.
+  expect([...body.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  const text = body.toString('utf8');
+  expect(text).toContain('Posiadacz;Dział;Nr inwentarzowy');
+  expect(text).toContain(`E2E/PDF/${stamp}`);
+  expect((await staff.request.get(`/api/csv/history-${equipmentId}`)).status()).toBe(200);
+  expect((await staff.request.get('/api/csv/nie-ma-takiego')).status()).toBe(404);
+  expect((await staff.request.get('/api/pdf/sessions/nie-ma/sheet')).status()).toBe(404);
+  await staff.close();
+
+  const user = await browser.newContext({ storageState: authFile('user') });
+  expect((await user.request.get('/api/csv/by-department')).status()).toBe(403);
+  expect((await user.request.get(`/api/csv/history-${equipmentId}`)).status()).toBe(403);
+  await user.close();
+});
