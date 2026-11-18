@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { runAction, type Result } from '@/server/actions';
 import { DomainError } from '@/server/domain/errors';
+import { resolveSessionRoom, scanInSession, undoScan, type ScanFeedback } from '@/server/services/scanning';
 import { addMember, createSession } from '@/server/services/sessions';
 
 const id = z.string().min(1).max(64);
@@ -53,4 +54,44 @@ export async function addMemberAction(sessionId: string, userId: string): Promis
   });
   if (result.ok) refresh();
   return result;
+}
+
+// ------------------------------------------------------------- skanowanie
+
+const scanSchema = z.object({
+  rawText: z.string().max(5000),
+  roomId: id.nullable(),
+  manual: z.boolean(),
+});
+
+export type SessionScanOutcome =
+  | { kind: 'room'; room: { id: string; name: string } }
+  | { kind: 'scan'; feedback: ScanFeedback };
+
+/**
+ * Jeden punkt wejścia dla skanera w sesji: kod pomieszczenia ustawia bieżący
+ * pokój, każdy inny tekst jest skanem sprzętu. Postępu nie odświeżamy tutaj:
+ * ekrany sesji odpytują serwer same.
+ */
+export async function sessionScanAction(
+  sessionId: string,
+  values: { rawText: string; roomId: string | null; manual: boolean },
+): Promise<Result<SessionScanOutcome>> {
+  return runAction(async (actor) => {
+    const parsedId = id.safeParse(sessionId);
+    const parsed = scanSchema.safeParse(values);
+    if (!parsedId.success || !parsed.success) throw new DomainError('VALIDATION', 'Niepoprawne dane skanu');
+    const room = await resolveSessionRoom(actor, parsedId.data, parsed.data.rawText);
+    if (room) return { kind: 'room', room } as const;
+    return { kind: 'scan', feedback: await scanInSession(actor, parsedId.data, parsed.data) } as const;
+  });
+}
+
+export async function undoScanAction(scanId: string): Promise<Result<null>> {
+  return runAction(async (actor) => {
+    const parsed = id.safeParse(scanId);
+    if (!parsed.success) throw new DomainError('VALIDATION', 'Niepoprawne dane');
+    await undoScan(actor, parsed.data);
+    return null;
+  });
 }
