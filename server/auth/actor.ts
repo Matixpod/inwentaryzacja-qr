@@ -10,8 +10,11 @@ export type Actor = {
   departmentId: string | null;
 };
 
-/** Minimalne dane z sesji Auth0: identyfikator konta i e-mail. */
-export type SessionIdentity = { sub: string; email: string };
+/** Minimalne dane z sesji Auth0: identyfikator konta, e-mail i informacja, czy adres potwierdzono. */
+export type SessionIdentity = { sub: string; email: string; emailVerified: boolean };
+
+/** Prefiks identyfikatorów kont z bazy użytkowników Auth0 (e-mail + hasło). */
+const DATABASE_ACCOUNT_PREFIX = 'auth0|';
 
 const NO_ACCESS = 'To konto nie ma dostępu do systemu';
 
@@ -29,10 +32,14 @@ export async function actorFromSession(session: SessionIdentity | null): Promise
 
   let user = await prisma.user.findUnique({ where: { auth0Id: session.sub } });
 
-  if (!user) {
-    // Pierwsze logowanie: profil utworzony z zaproszenia nie ma jeszcze auth0Id.
-    // Warunek `auth0Id: null` w zapisie chroni przed przejęciem profilu,
-    // który jest już połączony z innym kontem Auth0.
+  // Pierwsze logowanie: profil dodany bez konta Auth0 nie ma jeszcze auth0Id.
+  // Sam adres e-mail nie dowodzi tożsamości, dlatego łączymy wyłącznie konto
+  // z bazy użytkowników Auth0 (nie logowanie społecznościowe) z adresem
+  // potwierdzonym przez Auth0. Warunek `auth0Id: null` w zapisie chroni profil,
+  // który jest już połączony z innym kontem.
+  const mayLink = session.emailVerified && session.sub.startsWith(DATABASE_ACCOUNT_PREFIX);
+
+  if (!user && mayLink) {
     const email = session.email.trim().toLowerCase();
     const linked = await prisma.user.updateMany({
       where: { email, auth0Id: null, isActive: true },
@@ -55,5 +62,9 @@ export async function getActor(): Promise<Actor> {
   const session = await auth0.getSession();
   const user = session?.user;
   if (!user?.sub || !user.email) return actorFromSession(null);
-  return actorFromSession({ sub: user.sub, email: user.email });
+  return actorFromSession({
+    sub: user.sub,
+    email: user.email,
+    emailVerified: user.email_verified === true,
+  });
 }
