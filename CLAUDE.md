@@ -45,6 +45,8 @@ Next.js (App Router) + TypeScript (strict), Tailwind + shadcn/ui, Prisma + Postg
 - Vitest uruchamiaj narzędziem PowerShell, nie Bash: w Git Bash ścieżka `/c/...` powoduje błąd `Cannot read properties of undefined (reading 'config')`.
 - Prisma jest przypięta do wersji 6 (plan zakłada `directUrl` w schemacie i klasyczny generator). Next.js to wersja 16: przed pisaniem kodu stron czytaj `AGENTS.md` i dokumentację w `node_modules/next/dist/docs/`.
 - Wygląd interfejsu: `DESIGN.md`.
+- Testy w przeglądarce: `npx playwright test` (uruchamiaj narzędziem PowerShell). Logują się kontami testowymi z `.env` (`E2E_<ROLA>_EMAIL` / `E2E_<ROLA>_PASSWORD`), działają na bazie deweloperskiej i serwerze `npm run dev` (port 3100), sprzątają po sobie. Haseł nie wypisuj i nie wpisuj w argumenty narzędzi: czyta je wyłącznie `e2e/roles.ts`. Testy nie wysyłają zaproszeń ani nie blokują kont w Auth0.
+- Port 3000 zajmuje inny projekt użytkownika; ta aplikacja działa na 3100.
 
 ## Commity
 
