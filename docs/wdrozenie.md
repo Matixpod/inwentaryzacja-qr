@@ -2,8 +2,14 @@
 
 Stan na 20.11.2026: **baza na Neon założona i zmigrowana** (projekt „Inżynierka”, Frankfurt,
 PostgreSQL 18, ustawienia regionalne `C.UTF-8`; adresy połączeń w `.env.neon`, poza repozytorium).
-Dane demo, Vercel i adresy zwrotne Auth0: niewykonane. Listę kontrolną na końcu wypełnia osoba,
-która wdrożenie przeprowadzi.
+Dane demo założone, konta demo połączone. **Aplikacja wdrożona: https://inwentaryzacja-six.vercel.app**
+(projekt Vercel `inwentaryzacja`, zespół matixpod-s-projects, wdrożenie poleceniem `vercel deploy --prod`;
+repozytorium nie ma zdalnego adresu, więc nie ma wdrożeń automatycznych). Sprawdzone bez logowania:
+strony publiczne, manifest, przekierowanie do Auth0 z adresem zwrotnym produkcji, 401 dla dokumentów.
+**Do zrobienia:** adresy zwrotne w Auth0 (krok 2), potem lista kontrolna na końcu.
+
+Kolejne wdrożenie po zmianach w kodzie: `npx vercel deploy --prod --scope matixpod-s-projects`.
+Migracje na Neon: `npx dotenv run -q -f .env.neon --override -- prisma migrate deploy`.
 
 ## Decyzje do podjęcia przed wdrożeniem
 
