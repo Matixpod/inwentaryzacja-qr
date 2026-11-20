@@ -1,7 +1,9 @@
 # Wdrożenie demonstracyjne
 
-Stan: **instrukcja przygotowana, wdrożenie niewykonane.** Lista kontrolna na końcu jest pusta
-i wypełnia ją osoba, która wdrożenie przeprowadzi.
+Stan na 20.11.2026: **baza na Neon założona i zmigrowana** (projekt „Inżynierka”, Frankfurt,
+PostgreSQL 18, ustawienia regionalne `C.UTF-8`; adresy połączeń w `.env.neon`, poza repozytorium).
+Dane demo, Vercel i adresy zwrotne Auth0: niewykonane. Listę kontrolną na końcu wypełnia osoba,
+która wdrożenie przeprowadzi.
 
 ## Decyzje do podjęcia przed wdrożeniem
 
@@ -24,7 +26,9 @@ i wypełnia ją osoba, która wdrożenie przeprowadzi.
 - Migracje: `npx prisma migrate deploy` (z `DIRECT_URL`). Migracje włączają rozszerzenie `pg_trgm`
   i zakładają wyzwalacze chroniące rejestr zdarzeń.
 - Sprawdź niezmienialność rejestru: `UPDATE "AuditEvent" SET "entityId" = 'x';` musi zakończyć się
-  błędem (także przy pustej tabeli wyzwalacz na poziomie polecenia zgłasza błąd).
+  błędem. Uwaga: wyzwalacz dla `UPDATE` i `DELETE` działa na poziomie wiersza, więc na pustej tabeli
+  polecenie po prostu niczego nie zmienia; sprawdzenie ma sens dopiero po założeniu danych.
+  `TRUNCATE` jest blokowany zawsze.
 - Zalecane: osobna rola bazy dla aplikacji bez uprawnień `UPDATE`, `DELETE`, `TRUNCATE` do tabeli
   `AuditEvent` (druga linia obrony obok wyzwalaczy). Niezrobione w repozytorium.
 
