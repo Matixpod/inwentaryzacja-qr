@@ -5,6 +5,7 @@
 // i nie są nigdzie wypisywane. Skrypt zmienia zewnętrzny tenant Auth0:
 // uruchamiaj go świadomie, na tenancie przeznaczonym do pokazów.
 // Użycie: npx tsx scripts/create-demo-auth0-users.ts
+// Inna baza niż z .env: ustaw DATABASE_URL przed uruchomieniem (dotenv nie nadpisuje ustawionych zmiennych).
 import 'dotenv/config';
 import type { Role } from '@prisma/client';
 import { ManagementClient } from 'auth0';
@@ -43,6 +44,13 @@ async function main() {
     if (!profile) throw new Error(`Brak profilu ${email}: najpierw uruchom npm run db:seed`);
     if (profile.auth0Id) {
       console.log(`${email}: konto już połączone, pomijam.`);
+      continue;
+    }
+    // Konto mogło powstać wcześniej (np. dla innej bazy z tymi samymi danymi demo): wtedy tylko łączymy.
+    const existing = (await client.users.listUsersByEmail({ email })).find((u) => u.user_id?.startsWith('auth0|'));
+    if (existing?.user_id) {
+      await prisma.user.update({ where: { id: profile.id }, data: { auth0Id: existing.user_id } });
+      console.log(`${email}: istniejące konto Auth0 połączone z profilem (${account.role}).`);
       continue;
     }
     const created = await client.users.create({
