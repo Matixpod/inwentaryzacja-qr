@@ -6,6 +6,7 @@ import { getIdentityProvider, type IdentityProvider } from '@/server/auth/identi
 import { prisma } from '@/server/db';
 import { DomainError } from '@/server/domain/errors';
 import { withDbErrors } from './db-errors';
+import { holdOpenSession } from './session-lock';
 import { normalizeEmail } from './users';
 
 // Osoby z zewnątrz w zespole spisowym (projekt systemu, §9.3): audytor albo
@@ -50,9 +51,12 @@ export async function addExternalMember(
   return withDbErrors(
     () =>
       prisma.$transaction(async (tx) => {
+        // Blokada trzyma sesję otwartą także na czas wywołania Auth0: zamknięcie poczeka
+        // i odbierze dostęp już z tą osobą w zespole.
+        const open = await holdOpenSession(tx, sessionId);
         const session = await tx.inventorySession.findUnique({ where: { id: sessionId }, select: { status: true } });
         if (!session) throw new DomainError('NOT_FOUND', 'Nie znaleziono sesji inwentaryzacyjnej');
-        if (session.status !== 'OPEN') throw new DomainError('VALIDATION', 'Sesja jest już zamknięta');
+        if (!open || session.status !== 'OPEN') throw new DomainError('VALIDATION', 'Sesja jest już zamknięta');
 
         const context = { sessionId };
         let user = await tx.user.findUnique({ where: { email } });

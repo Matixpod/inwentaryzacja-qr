@@ -15,6 +15,17 @@ export async function lockEquipment(tx: Tx, id: string): Promise<Equipment> {
 }
 
 /**
+ * Trzyma sesję otwartą do końca transakcji (blokada współdzielona wiersza).
+ * Zamknięcie sesji bierze blokadę wyłączną, więc czeka na skany, potwierdzenia
+ * i dodawanie osób będące w toku, a one po zamknięciu dostają `false`.
+ */
+export async function holdOpenSession(tx: Tx, sessionId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "InventorySession" WHERE id = ${sessionId} AND status = 'OPEN' FOR SHARE`;
+  return rows.length > 0;
+}
+
+/**
  * Blokada ruchów (§9.2): sprzętu z listy oczekiwanej otwartej sesji
  * inwentaryzacyjnej nie wolno przypisywać, przenosić ani wycofywać.
  */

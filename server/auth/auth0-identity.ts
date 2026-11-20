@@ -16,16 +16,35 @@ const ROLE_ENV: Record<Role, string> = {
   USER: 'AUTH0_ROLE_ID_USER',
 };
 
+/** Część Management API, z której korzystamy; testy podstawiają własną implementację. */
+export type ManagementApi = {
+  users: {
+    create(body: Record<string, unknown>): Promise<{ user_id?: string }>;
+    update(id: string, body: Record<string, unknown>): Promise<unknown>;
+    delete(id: string): Promise<unknown>;
+    roles: {
+      assign(id: string, body: { roles: string[] }): Promise<unknown>;
+      delete(id: string, body: { roles: string[] }): Promise<unknown>;
+    };
+  };
+};
+
 /** Implementacja oparta na Auth0 Management API (aplikacja M2M). */
 export class Auth0IdentityProvider implements IdentityProvider {
   private readonly domain = env('AUTH0_DOMAIN');
   private readonly connection =
     process.env.AUTH0_DB_CONNECTION || 'Username-Password-Authentication';
-  private readonly client = new ManagementClient({
-    domain: this.domain,
-    clientId: env('AUTH0_MGMT_CLIENT_ID'),
-    clientSecret: env('AUTH0_MGMT_CLIENT_SECRET'),
-  });
+  private readonly client: ManagementApi;
+
+  constructor(client?: ManagementApi) {
+    this.client =
+      client ??
+      (new ManagementClient({
+        domain: this.domain,
+        clientId: env('AUTH0_MGMT_CLIENT_ID'),
+        clientSecret: env('AUTH0_MGMT_CLIENT_SECRET'),
+      }) as unknown as ManagementApi);
+  }
 
   async inviteUser(i: { email: string; firstName: string; lastName: string; role: Role }) {
     // Hasło jest losowe i nikomu nieznane: osoba ustawia własne z linku w e-mailu.
@@ -42,8 +61,17 @@ export class Auth0IdentityProvider implements IdentityProvider {
     const auth0Id = created.user_id;
     if (!auth0Id) throw new Error('Auth0 nie zwróciło identyfikatora konta');
 
-    await this.client.users.roles.assign(auth0Id, { roles: [env(ROLE_ENV[i.role])] });
-    await this.sendPasswordSetupEmail(i.email);
+    try {
+      await this.client.users.roles.assign(auth0Id, { roles: [env(ROLE_ENV[i.role])] });
+      await this.sendPasswordSetupEmail(i.email);
+    } catch (e) {
+      // Zaproszenie urwane w połowie: usuwamy konto, bo wywołujący wycofa zapis w bazie,
+      // a pozostawione konto blokowałoby ponowne zaproszenie tego adresu.
+      await this.client.users.delete(auth0Id).catch((cleanup: unknown) => {
+        console.error(`Nie udało się usunąć niedokończonego konta Auth0 ${auth0Id}`, cleanup);
+      });
+      throw e;
+    }
     return { auth0Id };
   }
 

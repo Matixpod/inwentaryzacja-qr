@@ -217,3 +217,16 @@ describe('listUsers', () => {
     await expect(listUsers(tech, {})).rejects.toMatchObject(code('FORBIDDEN'));
   });
 });
+
+describe('changeRole: rola bez zmiany (formularz edycji zawsze wysyła rolę)', () => {
+  it('ta sama rola osoby z zewnątrz nie jest błędem i niczego nie zapisuje', async () => {
+    const { prisma: db } = await import('@/server/db');
+    const { makeUser: mk, actorOf: ao } = await import('@/tests/helpers/factories');
+    const { changeRole: change } = await import('@/server/services/users');
+    const boss = ao(await mk({ role: 'ADMIN' }));
+    const auditor = await mk({ role: 'AUDITOR' });
+    await expect(change(boss, auditor.id, 'AUDITOR')).resolves.toMatchObject({ id: auditor.id, role: 'AUDITOR' });
+    expect(await db.auditEvent.count({ where: { type: 'ROLE_CHANGED' } })).toBe(0);
+    await expect(change(boss, auditor.id, 'USER')).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+});

@@ -137,3 +137,35 @@ describe('closeSession', () => {
     expect(await prisma.auditEvent.count({ where: { type: 'SESSION_CLOSED' } })).toBe(1);
   });
 });
+
+describe('closeSession: osoby z zewnątrz przy działaniach równoległych', () => {
+  it('dwie sesje z tą samą osobą zamykane jednocześnie: osoba traci dostęp', async () => {
+    const auditor = await makeUser({ role: 'AUDITOR' });
+    const other = await makeEquipment({ name: 'Inny', roomId: (await makeRoom({ name: '8.88' })).id, status: 'IN_USE' });
+    const second = await createSession(tech, { name: 'Druga', scope: 'ROOMS', roomIds: [other.roomId], memberIds: [auditor.id] });
+    await prisma.sessionMember.create({ data: { sessionId: session.id, userId: auditor.id } });
+    for (let round = 0; round < 1; round += 1) {
+      await Promise.all([closeSession(tech, session.id), closeSession(tech, second.id)]);
+    }
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: auditor.id } })).isActive).toBe(false);
+  });
+
+  it('dodanie osoby i zamknięcie sesji naraz: nikt nie zostaje aktywny w zamkniętej sesji', async () => {
+    const { addExternalMember } = await import('@/server/services/external');
+    const { addMember } = await import('@/server/services/sessions');
+    const auditor = await makeUser({ role: 'AUDITOR', isActive: false, email: 'wraca@spis.example' });
+    const results = await Promise.allSettled([
+      addExternalMember(tech, session.id, { firstName: 'A', lastName: 'B', email: 'wraca@spis.example' }),
+      closeSession(tech, session.id),
+    ]);
+    expect(results[1].status).toBe('fulfilled');
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: auditor.id } });
+    // Albo dodanie zdążyło i zamknięcie odebrało dostęp, albo dodanie odbiło się od zamkniętej sesji.
+    expect(after.isActive).toBe(false);
+    // Podwójne kliknięcie „Dodaj” to konflikt, nie awaria.
+    const again = await createSession(tech, { name: 'Trzecia', scope: 'ROOMS', roomIds: [room215], memberIds: [tomek.id] });
+    const twice = await Promise.allSettled([addMember(tech, again.id, anna.id), addMember(tech, again.id, anna.id)]);
+    expect(twice.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(twice.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'CONFLICT' } });
+  });
+});

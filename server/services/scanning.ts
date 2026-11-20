@@ -3,12 +3,12 @@ import { formatTime } from '@/lib/format';
 import { recordEvent } from '@/server/audit/record';
 import type { Actor } from '@/server/auth/actor';
 import { requireRole, requireSessionMember } from '@/server/auth/guards';
-import { prisma, type Tx } from '@/server/db';
+import { prisma } from '@/server/db';
 import { DomainError } from '@/server/domain/errors';
 import { COUNTED_RESULTS, classifyScan } from '@/server/domain/scan-classify';
 import { parseScannedText } from '@/server/qr/codes';
 import { findEquipmentByInventoryNumber } from '@/server/qr/lookup';
-import { lockEquipment } from './session-lock';
+import { holdOpenSession, lockEquipment } from './session-lock';
 
 // Skanowanie w sesji inwentaryzacyjnej (projekt systemu, §9.4).
 // Skanować może wyłącznie członek zespołu otwartej sesji; rola nie ma znaczenia.
@@ -82,12 +82,6 @@ export async function resolveSessionRoom(
   return { id: room.id, name: roomLabel(room) };
 }
 
-/** Sesja musi być otwarta do końca transakcji: zamknięcie czeka na trwające skany. */
-async function holdOpenSession(tx: Tx, sessionId: string): Promise<void> {
-  const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM "InventorySession" WHERE id = ${sessionId} AND status = 'OPEN' FOR SHARE`;
-  if (rows.length === 0) throw new DomainError('FORBIDDEN', 'Brak uprawnień do tej operacji');
-}
 
 async function findEquipment(rawText: string, manual: boolean): Promise<Equipment | null> {
   const code = parseScannedText(rawText);
@@ -155,7 +149,7 @@ export async function scanInSession(
   const found = await findEquipment(rawText, manual);
 
   return prisma.$transaction(async (tx) => {
-    await holdOpenSession(tx, sessionId);
+    if (!(await holdOpenSession(tx, sessionId))) throw new DomainError('FORBIDDEN', 'Brak uprawnień do tej operacji');
     // Blokada wiersza przed odczytem wcześniejszych skanów: z dwóch jednoczesnych
     // skanów tej samej rzeczy drugi zobaczy pierwszy i dostanie „już zeskanowany”.
     const equipment = found ? await lockEquipment(tx, found.id) : null;

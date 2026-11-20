@@ -46,10 +46,8 @@ export function mobileNavigationFor(role: Role): { bar: NavItem[]; more: NavItem
 export function navigationFor(role: Role): NavItem[] {
   switch (role) {
     case 'AUDITOR':
-      return [
-        { label: 'Moje sesje', href: '/' },
-        { label: 'Skanuj', href: '/skanuj' },
-      ];
+      // Osoba z zewnątrz skanuje wyłącznie w sesji: przycisk „Skanuj” jest przy każdej sesji na pulpicie.
+      return [{ label: 'Moje sesje', href: '/' }];
     case 'USER':
       // Użytkownik widzi tu własne zgłoszenia, obsługa: całą kolejkę.
       return [...OWN, TICKETS];

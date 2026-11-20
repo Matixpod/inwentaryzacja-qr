@@ -11,7 +11,8 @@ describe('mobileNavigationFor (dolny pasek na telefonie)', () => {
   });
 
   it('Inwentaryzacja: sesje i skaner', () => {
-    expect(bar('AUDITOR')).toEqual(['Moje sesje', 'Skanuj']);
+    // Osoba z zewnątrz skanuje tylko w sesji: przycisk „Skanuj” jest przy sesji na pulpicie.
+    expect(bar('AUDITOR')).toEqual(['Moje sesje']);
     expect(more('AUDITOR')).toEqual([]);
   });
 
@@ -42,7 +43,7 @@ describe('navigationFor', () => {
   });
 
   it('Inwentaryzacja: tylko sesje i skaner', () => {
-    expect(labels('AUDITOR')).toEqual(['Moje sesje', 'Skanuj']);
+    expect(labels('AUDITOR')).toEqual(['Moje sesje']);
   });
 
   it('Technik: dodatkowo sprzęt, zgłoszenia, inwentaryzacja i wyszukiwarka', () => {

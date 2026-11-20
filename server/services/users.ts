@@ -136,13 +136,14 @@ export async function changeRole(actor: Actor, id: string, role: Role): Promise<
   if (id === actor.id) throw new DomainError('FORBIDDEN', 'Nie można zmienić własnej roli');
   return prisma.$transaction(async (tx) => {
     const current = await findUser(tx, id);
+    // Formularz edycji zawsze przesyła rolę: brak zmiany nie jest operacją ani błędem.
+    if (current.role === role) return current;
     if (role === 'AUDITOR' || current.role === 'AUDITOR') {
       throw new DomainError(
         'VALIDATION',
         'Rola Inwentaryzacja jest przeznaczona dla osób z zewnątrz i nie podlega zmianie',
       );
     }
-    if (current.role === role) return current;
     const user = await tx.user.update({ where: { id }, data: { role } });
     await recordEvent(tx, {
       actorId: actor.id, type: 'ROLE_CHANGED', entityType: 'USER', entityId: id,

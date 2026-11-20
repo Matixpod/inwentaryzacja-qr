@@ -29,6 +29,16 @@ describe('runAction', () => {
     expect(fn).not.toHaveBeenCalled();
   });
 
+  it('przekroczony czas oczekiwania na blokadę w bazie to prośba o ponowienie, nie awaria', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const code of ['P2028', 'P2034']) {
+      const result = await runAction(async () => {
+        throw Object.assign(new Error('Transaction API error'), { code, name: 'PrismaClientKnownRequestError' });
+      }, asActor);
+      expect(result).toMatchObject({ ok: false, code: 'CONFLICT' });
+    }
+  });
+
   it('każdy inny błąd loguje i rzuca dalej', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     await expect(

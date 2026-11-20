@@ -9,9 +9,9 @@ import { QrScanner } from './QrScanner';
 type ScanTarget =
   | { kind: 'go'; href: string }
   | { kind: 'foreign'; name: string; inventoryNumber: string }
-  | { kind: 'unknown' };
+  | { kind: 'unknown'; sessionHref?: string };
 
-type Feedback = { tone: 'danger' | 'neutral'; title: string; detail: string };
+type Feedback = { tone: 'danger' | 'neutral'; title: string; detail: string; href?: string };
 
 /** Skaner poza sesją: rozpoznany obiekt otwiera swój widok, reszta daje komunikat. */
 export function ScanPanel({ resolve }: { resolve: (text: string) => Promise<Result<ScanTarget>> }) {
@@ -33,6 +33,13 @@ export function ScanPanel({ resolve }: { resolve: (text: string) => Promise<Resu
             tone: 'neutral',
             title: 'Ten sprzęt nie jest przypisany do Ciebie',
             detail: `${result.data.name} · ${result.data.inventoryNumber}`,
+          });
+        } else if (result.data.sessionHref) {
+          setFeedback({
+            tone: 'neutral',
+            title: 'Tego kodu nie otworzysz poza inwentaryzacją',
+            detail: 'Jesteś w zespole spisowym: skanuj na ekranie sesji.',
+            href: result.data.sessionHref,
           });
         } else {
           setFeedback({
@@ -60,6 +67,11 @@ export function ScanPanel({ resolve }: { resolve: (text: string) => Promise<Resu
       >
         <p className="font-semibold">{pending ? 'Sprawdzanie…' : (feedback?.title ?? 'Zeskanuj kod albo wpisz numer')}</p>
         {!pending && feedback && <p className="text-[15px]">{feedback.detail}</p>}
+        {!pending && feedback?.href && (
+          <a href={feedback.href} className="mt-1 w-fit text-[15px] font-medium underline underline-offset-4">
+            Przejdź do skanowania w sesji
+          </a>
+        )}
       </div>
 
       <ManualCodeInput onSubmit={handle} disabled={pending} />

@@ -5,6 +5,8 @@ import { requireRole } from '@/server/auth/guards';
 import { getIdentityProvider } from '@/server/auth/identity';
 import { prisma, type Tx } from '@/server/db';
 import { DomainError } from '@/server/domain/errors';
+import { withDbErrors } from './db-errors';
+import { holdOpenSession } from './session-lock';
 import { COUNTED_RESULTS } from '@/server/domain/scan-classify';
 
 // Sesje inwentaryzacyjne (projekt systemu, §9.1–9.2): zakres, zespół spisowy,
@@ -145,13 +147,15 @@ export async function createSession(actor: Actor, input: CreateSessionInput): Pr
 
 export async function addMember(actor: Actor, sessionId: string, userId: string): Promise<void> {
   requireRole(actor, ...STAFF);
-  await prisma.$transaction(async (tx) => {
+  await withDbErrors(() => prisma.$transaction(async (tx) => {
+    // Sesja zostaje otwarta do końca transakcji: nie da się dodać osoby do sesji, która właśnie się zamyka.
+    const open = await holdOpenSession(tx, sessionId);
     const session = await tx.inventorySession.findUnique({
       where: { id: sessionId },
       select: { status: true, members: { where: { userId }, select: { userId: true } } },
     });
     if (!session) throw new DomainError('NOT_FOUND', 'Nie znaleziono sesji inwentaryzacyjnej');
-    if (session.status !== 'OPEN') throw new DomainError('VALIDATION', 'Sesja jest już zamknięta');
+    if (!open || session.status !== 'OPEN') throw new DomainError('VALIDATION', 'Sesja jest już zamknięta');
     if (session.members.length > 0) throw new DomainError('CONFLICT', 'Ta osoba jest już w zespole spisowym');
     await assertMembers(tx, [userId]);
     await tx.sessionMember.create({ data: { sessionId, userId } });
@@ -159,7 +163,7 @@ export async function addMember(actor: Actor, sessionId: string, userId: string)
       actorId: actor.id, type: 'SESSION_MEMBER_ADDED', entityType: 'SESSION', entityId: sessionId,
       after: { userId }, context: { sessionId },
     });
-  });
+  }), { conflict: 'Ta osoba jest już w zespole spisowym' });
 }
 
 export type CloseResult = {
@@ -181,6 +185,9 @@ export type CloseResult = {
 export async function closeSession(actor: Actor, sessionId: string): Promise<CloseResult> {
   requireRole(actor, ...STAFF);
   const closed = await prisma.$transaction(async (tx) => {
+    // Zamknięcia idą pojedynczo (ta sama blokada co zakładanie sesji): dwie sesje jednej osoby
+    // z zewnątrz zamykane naraz muszą widzieć nawzajem swój wynik, inaczej żadna nie odbierze jej dostępu.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SESSION_LOCK_KEY})`;
     // FOR UPDATE: czeka na trwające skany (trzymają sesję FOR SHARE) i wyklucza drugie zamknięcie.
     const rows = await tx.$queryRaw<{ status: SessionStatus }[]>`
       SELECT status FROM "InventorySession" WHERE id = ${sessionId} FOR UPDATE`;

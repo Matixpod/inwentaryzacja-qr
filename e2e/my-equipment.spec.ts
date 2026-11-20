@@ -87,6 +87,8 @@ test.describe.serial('mój sprzęt', () => {
   test('cudzy sprzęt pod adresem „Mój sprzęt” to brak strony', async ({ page }) => {
     const response = await page.goto(`/moj-sprzet/${foreignId}`);
     expect(response?.status()).toBe(404);
+    await expect(page.getByRole('heading', { name: 'Nie ma takiej strony' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Nawigacja główna' }).first()).toBeVisible();
     await expect(page.getByText('Monitor E2E MS')).toHaveCount(0);
   });
 

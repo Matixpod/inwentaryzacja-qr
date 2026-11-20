@@ -19,6 +19,13 @@ export async function runAction<T>(
     return { ok: true, data: await fn(actor) };
   } catch (e) {
     if (e instanceof DomainError) return { ok: false, code: e.code, message: e.message };
+    // Transakcja nie doczekała się blokady albo przegrała z inną (Prisma P2028, P2034):
+    // nic nie zostało zapisane, wystarczy ponowić.
+    const code = (e as { code?: unknown } | null)?.code;
+    if (code === 'P2028' || code === 'P2034') {
+      console.error(e);
+      return { ok: false, code: 'CONFLICT', message: 'Inna operacja właśnie zmienia te dane. Spróbuj ponownie za chwilę.' };
+    }
     console.error(e);
     throw e;
   }
