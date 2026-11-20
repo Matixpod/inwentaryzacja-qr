@@ -5,9 +5,8 @@ i wypełnia ją osoba, która wdrożenie przeprowadzi.
 
 ## Decyzje do podjęcia przed wdrożeniem
 
-1. **Dostawca bazy PostgreSQL.** Projekt systemu (§16) zakładał Supabase; zrezygnowaliśmy z niego
-   (brak wolnych projektów na koncie). Propozycja: Neon (darmowy plan, pooler połączeń, PostgreSQL 17).
-   Punkt §16 projektu systemu trzeba po decyzji poprawić.
+1. **Dostawca bazy PostgreSQL: Neon** (decyzja z 20.11.2026; projekt systemu, §16, poprawiony).
+   Pierwotnie planowany Supabase odpadł z braku wolnych projektów na koncie.
 2. **Ustawienia regionalne bazy.** Baza powinna mieć kodowanie UTF-8 i ustawienia regionalne, które
    znają polskie litery (np. dostawca ICU z `pl-PL` albo `C.UTF-8`). W bazie z ustawieniem `C`
    PostgreSQL nie zrównuje „Ż” z „ż”, a rozszerzenie `pg_trgm` pomija polskie litery. Aplikacja ma

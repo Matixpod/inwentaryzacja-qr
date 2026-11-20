@@ -1,7 +1,7 @@
 // Zakłada w Auth0 cztery konta demonstracyjne i łączy je z profilami z danych demo
 // (`npm run db:seed`): admin@, technik@, uzytkownik@, audytor@ w domenie DEMO_EMAIL_DOMAIN.
 //
-// Hasła pochodzą wyłącznie ze zmiennych środowiskowych DEMO_PASSWORD_<ROLA>
+// Hasła pochodzą wyłącznie ze zmiennych środowiskowych DEMO_PASSWORD_<ROLA> (albo wspólnej DEMO_PASSWORD)
 // i nie są nigdzie wypisywane. Skrypt zmienia zewnętrzny tenant Auth0:
 // uruchamiaj go świadomie, na tenancie przeznaczonym do pokazów.
 // Użycie: npx tsx scripts/create-demo-auth0-users.ts
@@ -26,7 +26,10 @@ const ACCOUNTS: { local: string; role: Role; passwordEnv: string }[] = [
 
 async function main() {
   // Wszystkie hasła sprawdzamy przed pierwszą zmianą w Auth0.
-  const passwords = new Map(ACCOUNTS.map((a) => [a.local, env(a.passwordEnv)]));
+  // Hasło osobne dla konta (DEMO_PASSWORD_<ROLA>) albo jedno wspólne (DEMO_PASSWORD).
+  const passwords = new Map(
+    ACCOUNTS.map((a) => [a.local, process.env[a.passwordEnv] || process.env.DEMO_PASSWORD || env(a.passwordEnv)]),
+  );
   const client = new ManagementClient({
     domain: env('AUTH0_DOMAIN'),
     clientId: env('AUTH0_MGMT_CLIENT_ID'),
