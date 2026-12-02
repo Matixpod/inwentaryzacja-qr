@@ -1,0 +1,3 @@
+# Katalog lokalnej bazy zmienia się w trakcie pracy; skanowanie go przerywało wdrożenie.
+.pgdata
+test-results

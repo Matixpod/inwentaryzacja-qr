@@ -122,3 +122,26 @@
     @apply font-sans;
   }
 }
+/* Pasek przerwy po odczycie kodu w skanerze (components/scanner/QrScanner.tsx). */
+@keyframes scan-cooldown {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.scan-cooldown {
+  animation: scan-cooldown linear forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-cooldown { animation: none; }
+}
+
+/* Strzałka zachęcająca do przewinięcia strony badania po zeskanowaniu pomieszczenia. */
+@keyframes scroll-hint {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(10px); }
+}
+.scroll-hint {
+  animation: scroll-hint 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-hint { animation: none; }
+}

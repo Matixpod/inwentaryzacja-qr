@@ -493,3 +493,65 @@ model AuditEvent {
   @@index([actorId])
   @@index([at])
 }
+
+// ---------------------------------------------------------------------------
+// Otwarte badanie porównawcze (punkt D1.3.8 pracy). Piaskownica: te tabele nie
+// mają żadnych powiązań z ewidencją ani rejestrem zdarzeń, a uczestnik nie ma konta.
+
+// Kampania: kod w adresie /b/<kod> rozróżnia grupy uczestników.
+model StudyCampaign {
+  code      String   @id
+  label     String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  runs StudyRun[]
+}
+
+// Jedno podejście uczestnika. Identyfikator jest losowy i służy jako klucz dostępu
+// w adresach komputera i telefonu; z niego wynika też układ danych spisu.
+model StudyRun {
+  id               String    @id @default(cuid())
+  campaignCode     String
+  manualFirst      Boolean
+  age              String
+  experience       String
+  startedAt        DateTime  @default(now())
+  manualStartedAt  DateTime?
+  manualFinishedAt DateTime?
+  appStartedAt     DateTime?
+  appFinishedAt    DateTime?
+  manualExtra      String?
+  manualMissing    String?
+  sus              Int[]
+  // Porównanie metod: wygodniejsza metoda, metoda wybrana do dużego spisu, trudność każdej (1–5).
+  preferred        String?
+  preferredLarge   String?
+  easeManual       Int?
+  easeApp          Int?
+  comment          String?
+  phoneAgent       String?
+  finishedAt       DateTime?
+  excluded         Boolean   @default(false)
+
+  campaign StudyCampaign @relation(fields: [campaignCode], references: [code])
+  events   StudyEvent[]
+
+  @@index([campaignCode, startedAt])
+}
+
+// Zdarzenie z czasem serwera: skan, zaznaczenie pozycji na arkuszu, opuszczenie karty.
+model StudyEvent {
+  id     BigInt   @id @default(autoincrement())
+  runId  String
+  kind   String
+  phase  String
+  code   String?
+  result String?
+  manual Boolean  @default(false)
+  at     DateTime @default(now())
+
+  run StudyRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, at])
+}

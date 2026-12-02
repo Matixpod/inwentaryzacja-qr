@@ -28,3 +28,20 @@ describe('formatowanie', () => {
     expect(toDateInput(null)).toBe('');
   });
 });
+
+describe('formatDuration (stoper badania)', () => {
+  it('poniżej minuty pokazuje sekundy z dziesiątymi', async () => {
+    const { formatDuration } = await import('@/lib/format');
+    expect(formatDuration(0)).toBe('0,0 s');
+    expect(formatDuration(45_240)).toBe('45,2 s');
+    expect(formatDuration(59_990)).toBe('59,9 s');
+  });
+
+  it('od minuty pokazuje minuty i sekundy, od godziny także godziny', async () => {
+    const { formatDuration } = await import('@/lib/format');
+    expect(formatDuration(60_000)).toBe('1 min 00,0 s');
+    expect(formatDuration(125_340)).toBe('2 min 05,3 s');
+    expect(formatDuration(3_600_000)).toBe('1 h 00 min 00 s');
+    expect(formatDuration(3_725_900)).toBe('1 h 02 min 05 s');
+  });
+});

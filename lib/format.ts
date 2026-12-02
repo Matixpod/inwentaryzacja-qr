@@ -24,3 +24,18 @@ export const formatTime = (d: Date) => timeFormat.format(d);
 export const formatMoney = (value: string) => moneyFormat.format(Number(value));
 /** Wartość dla pola <input type="date">. */
 export const toDateInput = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
+
+/**
+ * Czas trwania ze stopera: „45,2 s”, „2 min 05,3 s”, „1 h 02 min 05 s”.
+ * Dziesiąte części sekundy są obcinane, nie zaokrąglane, żeby stoper nie wyprzedzał czasu.
+ */
+export function formatDuration(ms: number): string {
+  const tenths = Math.max(0, Math.floor(ms / 100));
+  const hours = Math.floor(tenths / 36_000);
+  const minutes = Math.floor((tenths % 36_000) / 600);
+  const seconds = Math.floor((tenths % 600) / 10);
+  const two = (n: number) => String(n).padStart(2, '0');
+  if (hours > 0) return `${hours} h ${two(minutes)} min ${two(seconds)} s`;
+  if (minutes > 0) return `${minutes} min ${two(seconds)},${tenths % 10} s`;
+  return `${seconds},${tenths % 10} s`;
+}
