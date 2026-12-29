@@ -80,7 +80,9 @@ function csv(rows: ResultRow[]): string {
   const lines = rows.map((r, i) => [
     `U${String(i + 1).padStart(2, '0')}`, r.campaign, r.startedAt.toISOString(), r.manualFirst ? 'reczny-aplikacja' : 'aplikacja-reczny',
     r.age, r.experience, num(r.manualSeconds), num(r.appSeconds), r.manualErrors, r.appErrors, num(r.sus), r.preferred ?? '', r.preferredLarge ?? '', r.easeManual ?? '', r.easeApp ?? '', r.hidden, r.manualEntries,
-    r.excluded ? 'tak' : 'nie', `"${(r.comment ?? '').replace(/"/g, '""').replace(/\s+/g, ' ')}"`,
+    r.excluded ? 'tak' : 'nie', // Uwaga jest tekstem od anonimowego uczestnika: apostrof na początku nie pozwala
+    // arkuszowi kalkulacyjnemu potraktować jej jako formuły.
+    `"${(r.comment ?? '').replace(/\s+/g, ' ').trim().replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`,
   ].join(';'));
   return [header, ...lines].join('\r\n');
 }
